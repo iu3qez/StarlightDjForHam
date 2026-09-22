@@ -1,0 +1,184 @@
+<?xml version="1.0" standalone="yes"?>
+<ExportMidi2Cat>
+  <xs:schema id="ExportMidi2Cat" xmlns="" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xs:element name="ExportMidi2Cat" msdata:IsDataSet="true">
+      <xs:complexType>
+        <xs:choice minOccurs="0" maxOccurs="unbounded">
+          <xs:element name="StarlightDjForHam_x0020_step1_x0020_v1">
+            <xs:complexType>
+              <xs:sequence>
+                <xs:element name="MidiControlId" type="xs:int" minOccurs="0" />
+                <xs:element name="MidiControlName" type="xs:string" minOccurs="0" />
+                <xs:element name="MidiControlType" type="xs:int" minOccurs="0" />
+                <xs:element name="MinValue" type="xs:int" minOccurs="0" />
+                <xs:element name="MaxValue" type="xs:int" minOccurs="0" />
+                <xs:element name="CatCmdId" type="xs:int" minOccurs="0" />
+                <xs:element name="MidiOutCmdDown" type="xs:string" minOccurs="0" />
+                <xs:element name="MidiOutCmdUp" type="xs:string" minOccurs="0" />
+                <xs:element name="MidiOutCmdSetValue" type="xs:string" minOccurs="0" />
+              </xs:sequence>
+            </xs:complexType>
+          </xs:element>
+        </xs:choice>
+      </xs:complexType>
+      <xs:unique name="Constraint1" msdata:PrimaryKey="true">
+        <xs:selector xpath=".//StarlightDjForHam_x0020_step1_x0020_v1" />
+        <xs:field xpath="MidiControlId" />
+      </xs:unique>
+    </xs:element>
+  </xs:schema>
+  <StarlightDjForHam_x0020_step1_x0020_v1>
+    <MidiControlId>1</MidiControlId>
+    <MidiControlName>VFO</MidiControlName>
+    <MidiControlType>5</MidiControlType>
+    <MinValue>1</MinValue>
+    <MaxValue>127</MaxValue>
+    <CatCmdId>101</CatCmdId>
+    <MidiOutCmdDown />
+    <MidiOutCmdUp />
+    <MidiOutCmdSetValue />
+  </StarlightDjForHam_x0020_step1_x0020_v1>
+  <StarlightDjForHam_x0020_step1_x0020_v1>
+    <MidiControlId>2</MidiControlId>
+    <MidiControlName>RIT</MidiControlName>
+    <MidiControlType>5</MidiControlType>
+    <MinValue>1</MinValue>
+    <MaxValue>127</MaxValue>
+    <CatCmdId>104</CatCmdId>
+    <MidiOutCmdDown />
+    <MidiOutCmdUp />
+    <MidiOutCmdSetValue />
+  </StarlightDjForHam_x0020_step1_x0020_v1>
+  <StarlightDjForHam_x0020_step1_x0020_v1>
+    <MidiControlId>3</MidiControlId>
+    <MidiControlName>Transmit power</MidiControlName>
+    <MidiControlType>4</MidiControlType>
+    <MinValue>0</MinValue>
+    <MaxValue>127</MaxValue>
+    <CatCmdId>211</CatCmdId>
+    <MidiOutCmdDown />
+    <MidiOutCmdUp />
+    <MidiOutCmdSetValue />
+  </StarlightDjForHam_x0020_step1_x0020_v1>
+  <StarlightDjForHam_x0020_step1_x0020_v1>
+    <MidiControlId>4</MidiControlId>
+    <MidiControlName>CW WPM</MidiControlName>
+    <MidiControlType>4</MidiControlType>
+    <MinValue>0</MinValue>
+    <MaxValue>127</MaxValue>
+    <CatCmdId>208</CatCmdId>
+    <MidiOutCmdDown />
+    <MidiOutCmdUp />
+    <MidiOutCmdSetValue />
+  </StarlightDjForHam_x0020_step1_x0020_v1>
+  <StarlightDjForHam_x0020_step1_x0020_v1>
+    <MidiControlId>5</MidiControlId>
+    <MidiControlName>AGC gain</MidiControlName>
+    <MidiControlType>4</MidiControlType>
+    <MinValue>0</MinValue>
+    <MaxValue>127</MaxValue>
+    <CatCmdId>210</CatCmdId>
+    <MidiOutCmdDown />
+    <MidiOutCmdUp />
+    <MidiOutCmdSetValue />
+  </StarlightDjForHam_x0020_step1_x0020_v1>
+  <StarlightDjForHam_x0020_step1_x0020_v1>
+    <MidiControlId>10</MidiControlId>
+    <MidiControlName>Filter width (down)</MidiControlName>
+    <MidiControlType>1</MidiControlType>
+    <MinValue>0</MinValue>
+    <MaxValue>127</MaxValue>
+    <CatCmdId>23</CatCmdId>
+    <MidiOutCmdDown />
+    <MidiOutCmdUp />
+    <MidiOutCmdSetValue />
+  </StarlightDjForHam_x0020_step1_x0020_v1>
+  <StarlightDjForHam_x0020_step1_x0020_v1>
+    <MidiControlId>11</MidiControlId>
+    <MidiControlName>Filter width (up)</MidiControlName>
+    <MidiControlType>1</MidiControlType>
+    <MinValue>0</MinValue>
+    <MaxValue>127</MaxValue>
+    <CatCmdId>22</CatCmdId>
+    <MidiOutCmdDown />
+    <MidiOutCmdUp />
+    <MidiOutCmdSetValue />
+  </StarlightDjForHam_x0020_step1_x0020_v1>
+  <StarlightDjForHam_x0020_step1_x0020_v1>
+    <MidiControlId>12</MidiControlId>
+    <MidiControlName>APF</MidiControlName>
+    <MidiControlType>1</MidiControlType>
+    <MinValue>0</MinValue>
+    <MaxValue>127</MaxValue>
+    <CatCmdId>246</CatCmdId>
+    <MidiOutCmdDown />
+    <MidiOutCmdUp />
+    <MidiOutCmdSetValue />
+  </StarlightDjForHam_x0020_step1_x0020_v1>
+  <StarlightDjForHam_x0020_step1_x0020_v1>
+    <MidiControlId>13</MidiControlId>
+    <MidiControlName>SNB / NB (SNB)</MidiControlName>
+    <MidiControlType>1</MidiControlType>
+    <MinValue>0</MinValue>
+    <MaxValue>127</MaxValue>
+    <CatCmdId>44</CatCmdId>
+    <MidiOutCmdDown />
+    <MidiOutCmdUp />
+    <MidiOutCmdSetValue />
+  </StarlightDjForHam_x0020_step1_x0020_v1>
+  <StarlightDjForHam_x0020_step1_x0020_v1>
+    <MidiControlId>14</MidiControlId>
+    <MidiControlName>SNB / NB (NB)</MidiControlName>
+    <MidiControlType>1</MidiControlType>
+    <MinValue>0</MinValue>
+    <MaxValue>127</MaxValue>
+    <CatCmdId>16</CatCmdId>
+    <MidiOutCmdDown />
+    <MidiOutCmdUp />
+    <MidiOutCmdSetValue />
+  </StarlightDjForHam_x0020_step1_x0020_v1>
+  <StarlightDjForHam_x0020_step1_x0020_v1>
+    <MidiControlId>15</MidiControlId>
+    <MidiControlName>NR</MidiControlName>
+    <MidiControlType>1</MidiControlType>
+    <MinValue>0</MinValue>
+    <MaxValue>127</MaxValue>
+    <CatCmdId>19</CatCmdId>
+    <MidiOutCmdDown />
+    <MidiOutCmdUp />
+    <MidiOutCmdSetValue />
+  </StarlightDjForHam_x0020_step1_x0020_v1>
+  <StarlightDjForHam_x0020_step1_x0020_v1>
+    <MidiControlId>16</MidiControlId>
+    <MidiControlName>CW Spot</MidiControlName>
+    <MidiControlType>1</MidiControlType>
+    <MinValue>0</MinValue>
+    <MaxValue>127</MaxValue>
+    <CatCmdId>5</CatCmdId>
+    <MidiOutCmdDown />
+    <MidiOutCmdUp />
+    <MidiOutCmdSetValue />
+  </StarlightDjForHam_x0020_step1_x0020_v1>
+  <StarlightDjForHam_x0020_step1_x0020_v1>
+    <MidiControlId>17</MidiControlId>
+    <MidiControlName>AGC mode</MidiControlName>
+    <MidiControlType>1</MidiControlType>
+    <MinValue>0</MinValue>
+    <MaxValue>127</MaxValue>
+    <CatCmdId>45</CatCmdId>
+    <MidiOutCmdDown />
+    <MidiOutCmdUp />
+    <MidiOutCmdSetValue />
+  </StarlightDjForHam_x0020_step1_x0020_v1>
+  <StarlightDjForHam_x0020_step1_x0020_v1>
+    <MidiControlId>18</MidiControlId>
+    <MidiControlName>Break-in</MidiControlName>
+    <MidiControlType>1</MidiControlType>
+    <MinValue>0</MinValue>
+    <MaxValue>127</MaxValue>
+    <CatCmdId>111</CatCmdId>
+    <MidiOutCmdDown />
+    <MidiOutCmdUp />
+    <MidiOutCmdSetValue />
+  </StarlightDjForHam_x0020_step1_x0020_v1>
+</ExportMidi2Cat>
