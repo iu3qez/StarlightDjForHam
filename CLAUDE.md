@@ -1,0 +1,102 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Read this first
+
+`STRATEGY.md` is the decision record. It carries the purpose, the positioning, the
+primary user, the boundaries, four metrics and three tracks. Read it before proposing
+work, because it is what decides whether a piece of work belongs here.
+
+Two boundaries in it are load-bearing and get violated by accident:
+
+- **Reverse engineering is not this repo's job.** It happens in the separate `starlight`
+  repository and this project consumes the results.
+- **One console, the Starlight.** No portable core, no per-board abstraction, until the
+  Starlight is on the air.
+
+## State of the repository
+
+Documentation only. There is no firmware source, no build system, no tests. Any
+instruction about building, linting or testing would be invented, so there is none here.
+When the first code lands, add the real commands to this file.
+
+| Path | Contents |
+|---|---|
+| `STRATEGY.md` | purpose, positioning, users, boundaries, metrics, tracks |
+| `docs/hardware.md` | full LQFP64 pin map, ADC, buttons, LEDs, debug access |
+| `docs/functions.md` | the functions the console must reach, counted by the coverage metric |
+
+Compound Engineering artifacts (`solutions/`, `plans/`, `ideation/`) also resolve under
+`docs/`, which is why that directory is plural while the project's own notes live beside
+them.
+
+## The sibling repository
+
+The reverse engineering lives in `~/starlight`, a separate git repository, not a
+submodule. It holds the flash dumps, the Ghidra project, `HANDOFF.md`, the MIDI capture
+tooling and `flash.sh`. Everything in `docs/hardware.md` was derived there.
+
+`~/starlight/HANDOFF.md` is the running log of that work. It is authoritative on the
+stock firmware and on hardware measurements. It is **not** authoritative on this
+project's direction: where it records a decision that `STRATEGY.md` contradicts,
+`STRATEGY.md` wins. As of 2026-09-22 the handoff records ANDROMEDA over USB CDC as the
+chosen host interface, and `STRATEGY.md` supersedes that with clean MIDI first, CAT over
+USB second.
+
+## The target, in one paragraph
+
+A Hercules DJControl Starlight, board revision `(C) 2022 DJC STARLIGHT`, built on an
+STM32F401RxT6 in LQFP64 at 84 MHz from an 8 MHz crystal. Nine potentiometers on ADC1 with
+DMA, two optical jog wheels decoded 4x through four EXTI lines, 16 buttons behind an SPI
+input expander plus 7 on direct GPIO, two RGB zones on TIM1 and TIM3, and an I2S audio
+codec this project plans to drop. Read protection is at level 0 and the ST ROM DFU
+bootloader is reachable, so the console is always recoverable. `docs/hardware.md` has the
+detail and marks every claim as verified, inferred or unconfirmed.
+
+## Working with the physical console
+
+These commands run from `~/starlight`, not from this repository.
+
+Enter DFU by holding **Bass/Filter while plugging the console in**. Confirm with
+`dfu-util -l`, which should show `0483:df11`.
+
+```bash
+dfu-util -a 0 -s 0x08000000:0x20000 -U dump.bin
+```
+
+Capture MIDI. The virtualenv is not tracked anywhere and has to be recreated:
+
+```bash
+python3 -m venv midienv && ./midienv/bin/pip install python-rtmidi
+./midienv/bin/python tools/midilog.py DJControl 30 > capture.log
+./midienv/bin/python tools/bursts.py capture.log
+```
+
+There is no command-line MIDI tool installed on this Mac. `aseqdump` is Linux only, and
+the `midi-monitor` cask is a GUI.
+
+### Flashing rule
+
+**Never flash without first verifying the original bytes and confirming with the user.**
+This is inherited from the `starlight` project instructions and it still applies. The
+working practice there: copy the known-good backup, patch the copy in Python after
+asserting the bytes about to be overwritten are the expected ones, flash, then read back
+and `cmp`. `~/starlight/flash.sh` does the read-back and compare, but it uses `read -q`
+for its confirmation prompt, so run its steps individually rather than invoking it.
+
+The known-good image is `~/starlight/starlight_128k_backup.bin`. After any flash, confirm
+Bass/Filter plus plug still reaches DFU, because that is the only recovery path that does
+not require opening the case.
+
+## Documentation conventions
+
+**Separate what was measured from what explains it.** `docs/hardware.md` marks claims as
+verified, inferred or unconfirmed, and a mechanism that has not been tested says so. The
+PA4 to PA5 leak is the worked example: the 6 percent figure is measured, the
+sample-and-hold explanation is an untested hypothesis, and the document says both.
+
+Every PCB observation so far comes from repair-video stills of a different console of the
+same revision, not from this unit. Say so when citing one.
+
+Write in English, including commit messages.
