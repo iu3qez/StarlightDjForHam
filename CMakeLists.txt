@@ -10,6 +10,8 @@ project(starlight C)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS ON)
+# compile_commands.json for clangd and other editor tooling.
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 set(FW_DIR    ${CMAKE_CURRENT_SOURCE_DIR}/firmware)
 set(THIRD_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
@@ -121,10 +123,17 @@ target_link_options(starlight PRIVATE
 )
 set_property(TARGET starlight APPEND PROPERTY LINK_DEPENDS ${LINKER_SCRIPT})
 
-# Raw image for DFU at 0x08000000, then the section sizes.
+# Raw image for DFU at 0x08000000, then the section sizes. The image is named
+# starlight.bin only when the Bass/Filter DFU check is configured (plan P1);
+# otherwise starlight-NO-DFU-DO-NOT-FLASH.bin. See cmake/name_image.cmake.
 add_custom_command(TARGET starlight POST_BUILD
-    COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:starlight> ${CMAKE_BINARY_DIR}/starlight.bin
+    COMMAND ${CMAKE_COMMAND}
+        -DELF=$<TARGET_FILE:starlight>
+        -DNM=${ARM_TOOLCHAIN_DIR}/arm-none-eabi-nm
+        -DOBJDUMP=${ARM_TOOLCHAIN_DIR}/arm-none-eabi-objdump
+        -DOBJCOPY=${CMAKE_OBJCOPY}
+        -DOUT_DIR=${CMAKE_BINARY_DIR}
+        -P ${CMAKE_SOURCE_DIR}/cmake/name_image.cmake
     COMMAND ${CMAKE_SIZE} $<TARGET_FILE:starlight>
-    BYPRODUCTS ${CMAKE_BINARY_DIR}/starlight.bin
-    COMMENT "Writing starlight.bin"
+    COMMENT "Writing the raw flash image"
 )
