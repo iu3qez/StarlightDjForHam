@@ -35,21 +35,28 @@ _Static_assert(BOARD_SYSCLK_HZ / 2u == BOARD_PCLK2_HZ, "APB2 is not SYSCLK / 2")
 #define TIM5_PSC (BOARD_TIMCLK1_HZ / 1000000u - 1u)
 _Static_assert(TIM5_PSC == 41u, "TIM5 prescaler is not 41");
 
-/* Busy-wait bound for HSE and PLL ready, in loop passes on the 16 MHz HSI.
- * About 0.1 s at several cycles per pass, far above the few ms a crystal needs. */
+/* Busy-wait bound for HSE and PLL ready, the FLASH_ACR latency readback and
+ * the SYSCLK switch status, in loop passes on the 16 MHz HSI. About 0.1 s at
+ * several cycles per pass, far above the few ms a crystal needs. */
 #define READY_TIMEOUT 400000u
 
 static volatile uint32_t ms_count;
 static volatile bool tick_flag;
 
-static bool wait_set(volatile uint32_t *reg, uint32_t mask)
+/* Waits until (*reg & mask) == value, at most READY_TIMEOUT passes. */
+static bool wait_field(volatile uint32_t *reg, uint32_t mask, uint32_t value)
 {
     for (uint32_t i = 0; i < READY_TIMEOUT; i++) {
-        if ((*reg & mask) != 0u) {
+        if ((*reg & mask) == value) {
             return true;
         }
     }
     return false;
+}
+
+static bool wait_set(volatile uint32_t *reg, uint32_t mask)
+{
+    return wait_field(reg, mask, mask);
 }
 
 static void timers_start(void)
@@ -91,7 +98,10 @@ bool clock_init(void)
      * RM0368 requires before the switch. The caches are disabled at reset, so
      * they need no reset before enabling. */
     FLASH->ACR = FLASH_ACR_LATENCY_2WS | FLASH_ACR_PRFTEN | FLASH_ACR_ICEN | FLASH_ACR_DCEN;
-    while ((FLASH->ACR & FLASH_ACR_LATENCY) != FLASH_ACR_LATENCY_2WS) {
+    if (!wait_field(&FLASH->ACR, FLASH_ACR_LATENCY, FLASH_ACR_LATENCY_2WS)) {
+        /* SYSCLK is still the HSI; any latency is safe at 16 MHz. */
+        RCC->CR &= ~(RCC_CR_PLLON | RCC_CR_HSEON);
+        return false;
     }
 
     /* Bus prescalers before the switch: AHB /1, APB1 /4 (21 MHz, max 42),
@@ -101,7 +111,14 @@ bool clock_init(void)
 
     /* SYSCLK from the PLL. */
     RCC->CFGR = (RCC->CFGR & ~RCC_CFGR_SW) | RCC_CFGR_SW_PLL;
-    while ((RCC->CFGR & RCC_CFGR_SWS) != RCC_CFGR_SWS_PLL) {
+    if (!wait_field(&RCC->CFGR, RCC_CFGR_SWS, RCC_CFGR_SWS_PLL)) {
+        /* Ask for the HSI back. PLLON and HSEON cannot be cleared while the
+         * PLL is the system clock (RM0368 RCC_CR), so the clear below is
+         * harmless if the switch did happen late. */
+        RCC->CFGR = (RCC->CFGR & ~RCC_CFGR_SW) | RCC_CFGR_SW_HSI;
+        (void)wait_field(&RCC->CFGR, RCC_CFGR_SWS, RCC_CFGR_SWS_HSI);
+        RCC->CR &= ~(RCC_CR_PLLON | RCC_CR_HSEON);
+        return false;
     }
 
     /* HSE_VALUE is not defined for this build (the CMSIS default is 25 MHz), so

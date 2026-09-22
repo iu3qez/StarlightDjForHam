@@ -131,6 +131,7 @@ static void test_configuration_from_control_table(void)
     TEST_ASSERT_EQUAL_UINT8(app.channel, qcfg.jog[0].channel);
     TEST_ASSERT_EQUAL_UINT16(8, qcfg.per_tick_budget);
     TEST_ASSERT_EQUAL_INT32(512, qcfg.pending_cap);
+    TEST_ASSERT_EQUAL_UINT16(100, qcfg.stall_limit_ticks);
     TEST_ASSERT_EQUAL_HEX8(APP_UNASSIGNED, app.pot_cc[2]);
     TEST_ASSERT_FALSE(app.jog_invert[0]);
     TEST_ASSERT_FALSE(app.jog_invert[1]);

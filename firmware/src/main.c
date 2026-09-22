@@ -74,7 +74,8 @@ int main(void)
     idle_pins_init();
 
     if (!clock_ok) {
-        /* HSE or PLL failed: the core is on the HSI, TIM5 and SysTick are not
+        /* clock_init() failed (HSE, PLL, flash wait states or the SYSCLK
+         * switch timed out): the core is on the HSI, TIM5 and SysTick are not
          * running and OTG_FS has no 48 MHz clock, so nothing below can work
          * (adc_init() also waits on TIM5). Stay here with the LEDs dark. A
          * replug with Bass/Filter held still reaches DFU, because the boot

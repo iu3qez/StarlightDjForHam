@@ -12,6 +12,7 @@ static const midi_queue_config_t cfg = {
     .jog = {{.channel = 1, .cc = 1}, {.channel = 1, .cc = 2}},
     .pending_cap = 512,
     .per_tick_budget = 8,
+    .stall_limit_ticks = 100,
 };
 
 static midi_queue_t q;
@@ -270,6 +271,97 @@ static void test_refused_packet_stays_and_blocks_jog(void)
     assert_jog(2, 1, 127);
 }
 
+/* Finding #1: a mounted port that nobody reads (host application not started)
+ * refuses every write. After the stall limit (100 ticks) the backlog is
+ * discarded, so nothing stale is sent when the port opens, and input after
+ * that is delivered normally. */
+static void test_closed_port_discards_backlog_after_stall_limit(void)
+{
+    cap.room = 0;
+    for (uint32_t t = 0; t < 200; t++) {
+        (void)midi_queue_push_note(&q, 1, 15, (t & 1u) == 0u, 127);
+        midi_queue_add_jog(&q, MIDI_QUEUE_JOG_A, 1);
+        midi_queue_add_jog(&q, MIDI_QUEUE_JOG_B, -1);
+        TEST_ASSERT_EQUAL_UINT32(0, drain());
+        midi_queue_tick(&q);
+        if (t >= 100u) {
+            /* Both jogs and the FIFO stay empty while the port is closed. */
+            TEST_ASSERT_EQUAL_UINT16(0, midi_queue_fifo_count(&q));
+            TEST_ASSERT_EQUAL_INT32(0, midi_queue_jog_pending(&q, MIDI_QUEUE_JOG_A));
+            TEST_ASSERT_EQUAL_INT32(0, midi_queue_jog_pending(&q, MIDI_QUEUE_JOG_B));
+        }
+    }
+
+    TEST_ASSERT_TRUE(midi_queue_is_stalled(&q));
+
+    /* Port opens: zero stale packets. */
+    cap.room = -1;
+    TEST_ASSERT_EQUAL_UINT32(0, drain());
+    TEST_ASSERT_EQUAL_UINT32(0, cap.n);
+
+    /* New input is delivered, notes first, then jog steps. */
+    TEST_ASSERT_TRUE(midi_queue_push_note(&q, 1, 20, true, 127));
+    midi_queue_add_jog(&q, MIDI_QUEUE_JOG_A, 2);
+    TEST_ASSERT_EQUAL_UINT32(3, drain());
+    TEST_ASSERT_FALSE(midi_queue_is_stalled(&q));
+    assert_packet(0, 0x09, 0x90, 20, 127);
+    assert_jog(1, 1, 127);
+    assert_jog(2, 1, 127);
+
+    /* Normal operation afterwards: a later backlog is kept across ticks. */
+    midi_queue_tick(&q);
+    midi_queue_add_jog(&q, MIDI_QUEUE_JOG_B, -20);
+    TEST_ASSERT_EQUAL_UINT32(8, drain());
+    midi_queue_tick(&q);
+    TEST_ASSERT_EQUAL_INT32(-12, midi_queue_jog_pending(&q, MIDI_QUEUE_JOG_B));
+}
+
+/* A refusal one tick shorter than the stall limit is a short host stall
+ * (KTD7): the backlog is kept and delivered. */
+static void test_refusal_below_stall_limit_keeps_backlog(void)
+{
+    cap.room = 0;
+    TEST_ASSERT_TRUE(midi_queue_push_note(&q, 1, 15, true, 127));
+    for (uint32_t t = 0; t < 99; t++) {
+        midi_queue_add_jog(&q, MIDI_QUEUE_JOG_A, 1);
+        midi_queue_add_jog(&q, MIDI_QUEUE_JOG_B, -1);
+        TEST_ASSERT_EQUAL_UINT32(0, drain());
+        midi_queue_tick(&q);
+    }
+    TEST_ASSERT_FALSE(midi_queue_is_stalled(&q));
+    TEST_ASSERT_EQUAL_UINT16(1, midi_queue_fifo_count(&q));
+    TEST_ASSERT_EQUAL_INT32(99, midi_queue_jog_pending(&q, MIDI_QUEUE_JOG_A));
+    TEST_ASSERT_EQUAL_INT32(-99, midi_queue_jog_pending(&q, MIDI_QUEUE_JOG_B));
+
+    cap.room = -1;
+    uint32_t total = 0;
+    for (uint32_t t = 0; t < 20; t++) {
+        total += drain();
+        midi_queue_tick(&q);
+    }
+    TEST_ASSERT_EQUAL_UINT32(1u + 99u + 99u, total);
+    assert_packet(0, 0x09, 0x90, 15, 127);
+}
+
+/* An accepted write restarts the stall count: two 60-tick refusals separated
+ * by one accepted packet are two short stalls, not one long one. */
+static void test_accepted_write_restarts_stall_count(void)
+{
+    cap.room = 0;
+    midi_queue_add_jog(&q, MIDI_QUEUE_JOG_A, 200);
+    for (uint32_t t = 0; t < 60; t++) {
+        TEST_ASSERT_EQUAL_UINT32(0, drain());
+        midi_queue_tick(&q);
+    }
+    cap.room = 1;
+    TEST_ASSERT_EQUAL_UINT32(1, drain());
+    for (uint32_t t = 0; t < 60; t++) {
+        TEST_ASSERT_EQUAL_UINT32(0, drain());
+        midi_queue_tick(&q);
+    }
+    TEST_ASSERT_EQUAL_INT32(199, midi_queue_jog_pending(&q, MIDI_QUEUE_JOG_A));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -285,5 +377,8 @@ int main(void)
     RUN_TEST(test_pending_cap);
     RUN_TEST(test_fifo_full_drops_oldest);
     RUN_TEST(test_refused_packet_stays_and_blocks_jog);
+    RUN_TEST(test_closed_port_discards_backlog_after_stall_limit);
+    RUN_TEST(test_refusal_below_stall_limit_keeps_backlog);
+    RUN_TEST(test_accepted_write_restarts_stall_count);
     return UNITY_END();
 }

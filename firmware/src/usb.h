@@ -21,9 +21,6 @@ bool usb_init(const midi_queue_config_t *cfg);
  * drains the queue into the IN endpoint. */
 void usb_poll(void);
 
-/* Every 1 ms tick: restores the per-jog message budget (KTD7 step 5). */
-void usb_tick(void);
-
 /* The outgoing queue, for the input modules wired by U11. Main loop only. */
 midi_queue_t *usb_midi_queue(void);
 

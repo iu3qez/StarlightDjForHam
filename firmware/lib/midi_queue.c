@@ -18,6 +18,36 @@ static void fifo_clear(midi_queue_t *q)
     q->count = 0;
 }
 
+static void backlog_clear(midi_queue_t *q)
+{
+    fifo_clear(q);
+    for (unsigned j = 0; j < MIDI_QUEUE_JOG_COUNT; j++) {
+        q->pending[j] = 0;
+    }
+}
+
+static void stall_reset(midi_queue_t *q)
+{
+    q->refusing = false;
+    q->stalled = false;
+    q->refused_ticks = 0;
+}
+
+/* Every write goes through here, so the stall state sees every outcome. */
+static bool write_packet(midi_queue_t *q, midi_queue_write_fn write, void *ctx,
+                         const uint8_t packet[4])
+{
+    if (write(ctx, packet)) {
+        stall_reset(q);
+        return true;
+    }
+    if (!q->refusing) {
+        q->refusing = true;
+        q->refused_ticks = 0;
+    }
+    return false;
+}
+
 /* FIFO full policy: drop the OLDEST packet and keep the newest.
  *
  * The FIFO fills only while the device is mounted and the host has stopped
@@ -55,6 +85,9 @@ void midi_queue_init(midi_queue_t *q, const midi_queue_config_t *cfg)
 {
     memset(q, 0, sizeof *q);
     q->cfg = *cfg;
+    if (q->cfg.stall_limit_ticks == 0u) {
+        q->cfg.stall_limit_ticks = MIDI_QUEUE_STALL_LIMIT_TICKS_DEFAULT;
+    }
     q->active = false;
     midi_queue_tick(q);
 }
@@ -62,10 +95,8 @@ void midi_queue_init(midi_queue_t *q, const midi_queue_config_t *cfg)
 void midi_queue_set_active(midi_queue_t *q, bool active)
 {
     if (!active) {
-        fifo_clear(q);
-        for (unsigned j = 0; j < MIDI_QUEUE_JOG_COUNT; j++) {
-            q->pending[j] = 0;
-        }
+        backlog_clear(q);
+        stall_reset(q);
     }
     q->active = active;
 }
@@ -122,6 +153,23 @@ void midi_queue_tick(midi_queue_t *q)
     for (unsigned j = 0; j < MIDI_QUEUE_JOG_COUNT; j++) {
         q->budget[j] = q->cfg.per_tick_budget;
     }
+
+    if (q->refusing && !q->stalled) {
+        q->refused_ticks++;
+        if (q->refused_ticks >= q->cfg.stall_limit_ticks) {
+            q->stalled = true;
+        }
+    }
+    /* Stalled: keep only the input pushed after this tick, as the probe that
+     * detects the port opening. Everything older is stale. */
+    if (q->stalled) {
+        backlog_clear(q);
+    }
+}
+
+bool midi_queue_is_stalled(const midi_queue_t *q)
+{
+    return q->stalled;
 }
 
 /* Sends one message for jog j if it has pending steps and budget.
@@ -139,7 +187,7 @@ static int jog_send_one(midi_queue_t *q, unsigned j, midi_queue_write_fn write, 
         (uint8_t)(jc->cc & 0x7Fu),
         cw ? MIDI_QUEUE_JOG_VALUE_CW : MIDI_QUEUE_JOG_VALUE_CCW,
     };
-    if (!write(ctx, pkt)) {
+    if (!write_packet(q, write, ctx, pkt)) {
         return -1;
     }
     q->pending[j] += cw ? -1 : 1;
@@ -156,7 +204,7 @@ uint32_t midi_queue_drain(midi_queue_t *q, midi_queue_write_fn write, void *ctx)
 
     /* Notes and pot events first, in order (KTD7 step 5). */
     while (q->count > 0) {
-        if (!write(ctx, q->fifo[q->head])) {
+        if (!write_packet(q, write, ctx, q->fifo[q->head])) {
             return sent;
         }
         q->head = (uint16_t)((q->head + 1u) % MIDI_QUEUE_FIFO_LEN);

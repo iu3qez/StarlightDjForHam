@@ -105,6 +105,20 @@ bool usb_init(const midi_queue_config_t *cfg)
     return tusb_init(0, &rh_init);
 }
 
+/* Queue writer. tud_midi_packet_write() refuses when the 128-byte TX FIFO has
+ * less than 4 bytes free (midi_device.c:385-395), which is the normal state
+ * while mounted with no host application reading the IN endpoint. midi_queue
+ * turns a refusal that lasts stall_limit_ticks into a discard of its own
+ * backlog.
+ *
+ * Packets already inside TinyUSB are not discarded. TinyUSB 0.21.0 has no
+ * public call that clears the MIDI TX stream: midi_device.h exposes no flush
+ * or clear, and the stream sits in the file-static _midid_itf[] of
+ * midi_device.c. So when the host opens the port, up to
+ * CFG_TUD_MIDI_TX_BUFSIZE / 4 = 32 packets from the FIFO, plus up to
+ * CFG_TUD_MIDI_EP_BUFSIZE / 4 = 16 packets already armed on the endpoint
+ * (tusb.c:401-416), may still arrive stale. These are the oldest events of
+ * the closed-port window, the ones written before the FIFO filled. */
 static bool endpoint_write(void *ctx, const uint8_t packet[4])
 {
     (void)ctx;
@@ -122,11 +136,6 @@ void usb_poll(void)
     }
 
     (void)midi_queue_drain(&queue, endpoint_write, NULL);
-}
-
-void usb_tick(void)
-{
-    midi_queue_tick(&queue);
 }
 
 midi_queue_t *usb_midi_queue(void)

@@ -27,6 +27,7 @@ void app_queue_config(midi_queue_config_t *out)
     }
     out->pending_cap = STARLIGHT_JOG_PENDING_CAP;
     out->per_tick_budget = STARLIGHT_JOG_PER_TICK_BUDGET;
+    out->stall_limit_ticks = MIDI_QUEUE_STALL_LIMIT_TICKS_DEFAULT;
 }
 
 bool app_init(app_t *app, midi_queue_t *queue)
