@@ -6,8 +6,6 @@
 #include "quadrature.h"
 #include "stm32f4xx.h"
 
-#define JOG_IRQ_PRIORITY 0u
-
 #define PIN_A_A 2u  /* PD2 */
 #define PIN_A_B 11u /* PC11 */
 #define PIN_B_A 5u  /* PC5 */
@@ -102,7 +100,7 @@ void jog_exti_init(void)
 
     static const IRQn_Type irqs[] = {EXTI2_IRQn, EXTI9_5_IRQn, EXTI15_10_IRQn};
     for (unsigned i = 0; i < sizeof irqs / sizeof irqs[0]; i++) {
-        NVIC_SetPriority(irqs[i], JOG_IRQ_PRIORITY);
+        NVIC_SetPriority(irqs[i], JOG_EXTI_IRQ_PRIORITY);
         NVIC_ClearPendingIRQ(irqs[i]);
         NVIC_EnableIRQ(irqs[i]);
     }

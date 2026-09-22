@@ -1,0 +1,219 @@
+/* Application logic (U11). See app.h. */
+#include "app.h"
+
+#include <stddef.h>
+#include <string.h>
+
+#include "control_table.h"
+
+_Static_assert(STARLIGHT_JOG_ACCEL_BAND_COUNT <= JOG_ACCEL_BANDS_MAX,
+               "profiles.toml has more jog bands than jog_accel holds");
+_Static_assert(STARLIGHT_JOG_SMOOTHING_COUNTS <= JOG_ACCEL_SMOOTHING_MAX,
+               "profiles.toml smoothing window larger than jog_accel holds");
+_Static_assert(STARLIGHT_MIDI_CHANNEL >= 1 && STARLIGHT_MIDI_CHANNEL <= 16,
+               "MIDI channel out of range");
+
+/* Parses "<prefix><decimal>" and returns the number, or -1 if s does not have
+ * that form. */
+static int parse_index(const char *s, const char *prefix)
+{
+    const size_t n = strlen(prefix);
+    if (strncmp(s, prefix, n) != 0 || s[n] == '\0') {
+        return -1;
+    }
+    int v = 0;
+    for (const char *p = s + n; *p != '\0'; p++) {
+        if (*p < '0' || *p > '9' || v > 1000) {
+            return -1;
+        }
+        v = v * 10 + (*p - '0');
+    }
+    return v;
+}
+
+/* Jog index for "jog_a" / "jog_b", or -1. */
+static int jog_index(const char *s)
+{
+    if (strcmp(s, "jog_a") == 0) {
+        return (int)MIDI_QUEUE_JOG_A;
+    }
+    if (strcmp(s, "jog_b") == 0) {
+        return (int)MIDI_QUEUE_JOG_B;
+    }
+    return -1;
+}
+
+void app_queue_config(midi_queue_config_t *out)
+{
+    memset(out, 0, sizeof *out);
+    for (unsigned w = 0; w < MIDI_QUEUE_JOG_COUNT; w++) {
+        out->jog[w].channel = STARLIGHT_MIDI_CHANNEL;
+    }
+    for (unsigned i = 0; i < STARLIGHT_CONTROL_ROW_COUNT; i++) {
+        const starlight_control_row_t *r = &starlight_control_rows[i];
+        if (r->kind == STARLIGHT_KIND_JOG) {
+            const int w = jog_index(r->source);
+            if (w >= 0) {
+                out->jog[w].cc = r->number;
+            }
+        }
+    }
+    out->pending_cap = STARLIGHT_JOG_PENDING_CAP;
+    out->per_tick_budget = STARLIGHT_JOG_PER_TICK_BUDGET;
+}
+
+bool app_init(app_t *app, midi_queue_t *queue)
+{
+    bool ok = true;
+    memset(app, 0, sizeof *app);
+    app->queue = queue;
+    app->channel = STARLIGHT_MIDI_CHANNEL;
+    memset(app->pot_cc, APP_UNASSIGNED, sizeof app->pot_cc);
+    memset(app->button_note, APP_UNASSIGNED, sizeof app->button_note);
+
+    uint16_t pot_mask = 0;
+    uint32_t button_mask = 0;
+    for (unsigned i = 0; i < STARLIGHT_CONTROL_ROW_COUNT; i++) {
+        const starlight_control_row_t *r = &starlight_control_rows[i];
+        switch (r->kind) {
+        case STARLIGHT_KIND_JOG:
+            if (jog_index(r->source) < 0) {
+                ok = false;
+            }
+            break;
+        case STARLIGHT_KIND_POT: {
+            /* adc_rank_1 .. adc_rank_9 -> rank index 0 .. 8 */
+            const int rank = parse_index(r->source, "adc_rank_");
+            if (rank < 1 || rank > (int)POT_FILTER_RANK_COUNT) {
+                ok = false;
+                break;
+            }
+            app->pot_cc[rank - 1] = r->number;
+            pot_mask |= (uint16_t)(1u << (rank - 1));
+            break;
+        }
+        case STARLIGHT_KIND_BUTTON: {
+            const int bit = parse_index(r->source, "button_bit_");
+            if (bit < 0 || bit >= (int)DEBOUNCE_BITS) {
+                ok = false;
+                break;
+            }
+            app->button_note[bit] = r->number;
+            button_mask |= 1u << bit;
+            break;
+        }
+        default:
+            ok = false;
+            break;
+        }
+    }
+
+    /* Jogs: rest rule and acceleration (KTD7). The bands are copied into
+     * jog_accel's own type, which has the same fields. */
+    for (unsigned b = 0; b < STARLIGHT_JOG_ACCEL_BAND_COUNT; b++) {
+        app->jog_bands[b].multiplier = starlight_jog_accel_bands[b].multiplier;
+        app->jog_bands[b].rising_us = starlight_jog_accel_bands[b].rising_us;
+        app->jog_bands[b].falling_us = starlight_jog_accel_bands[b].falling_us;
+    }
+    const jog_filter_config_t fcfg = {
+        .rest_timeout_us = (uint32_t)STARLIGHT_JOG_REST_TIMEOUT_MS * 1000u,
+        .arming_count = STARLIGHT_JOG_ARMING_COUNT,
+    };
+    const jog_accel_config_t acfg = {
+        .bands = app->jog_bands,
+        .band_count = STARLIGHT_JOG_ACCEL_BAND_COUNT,
+        .smoothing_counts = STARLIGHT_JOG_SMOOTHING_COUNTS,
+    };
+    for (unsigned w = 0; w < APP_JOG_COUNT; w++) {
+        jog_filter_init(&app->jog_filter[w], &fcfg);
+        jog_accel_init(&app->jog_accel[w], &acfg);
+        app->jog_invert[w] = false;
+    }
+
+    /* Pots (KTD8). */
+    const pot_filter_config_t pcfg = {
+        .hysteresis = STARLIGHT_POT_HYSTERESIS_COUNTS,
+        .rail_clamp_x10 = STARLIGHT_POT_RAIL_CLAMP_PERCENT_X10,
+        .assigned_mask = pot_mask,
+    };
+    pot_filter_init(&app->pots, &pcfg);
+
+    /* Buttons (KTD9): one poll per 1 ms tick, so the debounce time in ms is
+     * the poll count. */
+    const debounce_config_t dcfg = {
+        .enable_mask = button_mask,
+        .debounce_polls = STARLIGHT_BUTTON_DEBOUNCE_MS,
+    };
+    if (!debounce_init(&app->buttons, &dcfg)) {
+        ok = false;
+    }
+
+    app->active = false;
+    return ok;
+}
+
+void app_set_active(app_t *app, bool active)
+{
+    if (active == app->active) {
+        return;
+    }
+    app->active = active;
+    if (midi_queue_is_active(app->queue) != active) {
+        midi_queue_set_active(app->queue, active);
+    }
+    pot_filter_set_active(&app->pots, active);
+    debounce_set_active(&app->buttons, active);
+    /* A wheel left Moving at suspend would send its next count at once after
+     * resume; restart it from rest so the arming rule applies (R7). */
+    for (unsigned w = 0; w < APP_JOG_COUNT; w++) {
+        jog_filter_init(&app->jog_filter[w], &app->jog_filter[w].cfg);
+        jog_accel_reset(&app->jog_accel[w]);
+    }
+}
+
+jog_filter_t *app_jog_filter(app_t *app, unsigned wheel)
+{
+    return &app->jog_filter[wheel < APP_JOG_COUNT ? wheel : 0u];
+}
+
+jog_accel_t *app_jog_accel(app_t *app, unsigned wheel)
+{
+    return &app->jog_accel[wheel < APP_JOG_COUNT ? wheel : 0u];
+}
+
+void app_tick(app_t *app, const app_inputs_t *in)
+{
+    midi_queue_tick(app->queue);
+
+    /* Buttons: debounce runs while inactive too, so the state is tracked and
+     * the gate can suppress held buttons at activation (KTD9, KTD13). */
+    debounce_event_t ev[DEBOUNCE_BITS];
+    const unsigned n = debounce_update(&app->buttons, in->button_image, ev);
+    for (unsigned i = 0; i < n; i++) {
+        const uint8_t note = app->button_note[ev[i].bit];
+        if (note == APP_UNASSIGNED) {
+            continue;
+        }
+        (void)midi_queue_push_note(app->queue, app->channel, note, ev[i].pressed,
+                                   ev[i].pressed ? APP_NOTE_ON_VELOCITY : APP_NOTE_OFF_VELOCITY);
+    }
+
+    /* Pots: only when a new block was published. */
+    if (in->adc_block != NULL) {
+        for (unsigned r = 0; r < POT_FILTER_RANK_COUNT; r++) {
+            uint8_t value;
+            if (pot_filter_update(&app->pots, r, in->adc_block[r], &value) &&
+                app->pot_cc[r] != APP_UNASSIGNED) {
+                (void)midi_queue_push_cc(app->queue, app->channel, app->pot_cc[r], value);
+            }
+        }
+    }
+
+    /* Jogs. midi_queue ignores them while inactive. */
+    for (unsigned w = 0; w < APP_JOG_COUNT; w++) {
+        const int32_t m = in->jog_messages[w];
+        if (m != 0) {
+            midi_queue_add_jog(app->queue, w, app->jog_invert[w] ? -m : m);
+        }
+    }
+}

@@ -18,7 +18,7 @@
  *
  * Direction: +1 is the phase sequence 00 -> 01 -> 11 -> 10 with the state
  * (phase A << 1) | phase B. Whether that is clockwise is not yet measured on
- * the console; if it is not, swap the sign in U11 when adding to midi_queue.
+ * the console; if it is not, set app_t.jog_invert for that wheel (U11, app.h).
  */
 #ifndef JOG_EXTI_H
 #define JOG_EXTI_H
@@ -32,6 +32,11 @@
 #define JOG_EXTI_WHEEL_A     0u
 #define JOG_EXTI_WHEEL_B     1u
 #define JOG_EXTI_WHEEL_COUNT 2u
+
+/* NVIC preemption priority of the three jog vectors: 0, the highest (KTD14).
+ * Public so main.c can check the order against ADC_IRQ_PRIORITY and
+ * USB_OTG_FS_IRQ_PRIORITY. */
+#define JOG_EXTI_IRQ_PRIORITY 0u
 
 /* Largest folded (timestamp-less) count processed per drain call. */
 #define JOG_EXTI_FOLDED_MAX 512
