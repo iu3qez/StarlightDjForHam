@@ -13,36 +13,6 @@ _Static_assert(STARLIGHT_JOG_SMOOTHING_COUNTS <= JOG_ACCEL_SMOOTHING_MAX,
 _Static_assert(STARLIGHT_MIDI_CHANNEL >= 1 && STARLIGHT_MIDI_CHANNEL <= 16,
                "MIDI channel out of range");
 
-/* Parses "<prefix><decimal>" and returns the number, or -1 if s does not have
- * that form. */
-static int parse_index(const char *s, const char *prefix)
-{
-    const size_t n = strlen(prefix);
-    if (strncmp(s, prefix, n) != 0 || s[n] == '\0') {
-        return -1;
-    }
-    int v = 0;
-    for (const char *p = s + n; *p != '\0'; p++) {
-        if (*p < '0' || *p > '9' || v > 1000) {
-            return -1;
-        }
-        v = v * 10 + (*p - '0');
-    }
-    return v;
-}
-
-/* Jog index for "jog_a" / "jog_b", or -1. */
-static int jog_index(const char *s)
-{
-    if (strcmp(s, "jog_a") == 0) {
-        return (int)MIDI_QUEUE_JOG_A;
-    }
-    if (strcmp(s, "jog_b") == 0) {
-        return (int)MIDI_QUEUE_JOG_B;
-    }
-    return -1;
-}
-
 void app_queue_config(midi_queue_config_t *out)
 {
     memset(out, 0, sizeof *out);
@@ -51,11 +21,8 @@ void app_queue_config(midi_queue_config_t *out)
     }
     for (unsigned i = 0; i < STARLIGHT_CONTROL_ROW_COUNT; i++) {
         const starlight_control_row_t *r = &starlight_control_rows[i];
-        if (r->kind == STARLIGHT_KIND_JOG) {
-            const int w = jog_index(r->source);
-            if (w >= 0) {
-                out->jog[w].cc = r->number;
-            }
+        if (r->kind == STARLIGHT_KIND_JOG && r->source_index < MIDI_QUEUE_JOG_COUNT) {
+            out->jog[r->source_index].cc = r->number;
         }
     }
     out->pending_cap = STARLIGHT_JOG_PENDING_CAP;
@@ -77,14 +44,14 @@ bool app_init(app_t *app, midi_queue_t *queue)
         const starlight_control_row_t *r = &starlight_control_rows[i];
         switch (r->kind) {
         case STARLIGHT_KIND_JOG:
-            if (jog_index(r->source) < 0) {
+            if (r->source_index >= MIDI_QUEUE_JOG_COUNT) {
                 ok = false;
             }
             break;
         case STARLIGHT_KIND_POT: {
             /* adc_rank_1 .. adc_rank_9 -> rank index 0 .. 8 */
-            const int rank = parse_index(r->source, "adc_rank_");
-            if (rank < 1 || rank > (int)POT_FILTER_RANK_COUNT) {
+            const unsigned rank = r->source_index;
+            if (rank < 1u || rank > POT_FILTER_RANK_COUNT) {
                 ok = false;
                 break;
             }
@@ -93,8 +60,8 @@ bool app_init(app_t *app, midi_queue_t *queue)
             break;
         }
         case STARLIGHT_KIND_BUTTON: {
-            const int bit = parse_index(r->source, "button_bit_");
-            if (bit < 0 || bit >= (int)DEBOUNCE_BITS) {
+            const unsigned bit = r->source_index;
+            if (bit >= DEBOUNCE_BITS) {
                 ok = false;
                 break;
             }

@@ -10,29 +10,13 @@
 #include <string.h>
 
 #include "app.h"
+#include "midi_capture.h"
 #include "unity.h"
-
-#define CAPTURE_MAX 1024u
-typedef struct {
-    uint8_t pkt[CAPTURE_MAX][4];
-    uint32_t n;
-} capture_t;
 
 static midi_queue_t q;
 static app_t app;
 static capture_t cap;
 static midi_queue_config_t qcfg;
-
-static bool capture_write(void *ctx, const uint8_t packet[4])
-{
-    capture_t *c = ctx;
-    if (c->n >= CAPTURE_MAX) {
-        return false;
-    }
-    memcpy(c->pkt[c->n], packet, 4);
-    c->n++;
-    return true;
-}
 
 /* Blocks and images used across the tests. */
 static uint16_t block_mid[POT_FILTER_RANK_COUNT];
@@ -81,8 +65,7 @@ static uint8_t status(uint8_t cin)
 
 static void assert_packet(uint32_t i, uint8_t cin, uint8_t number, uint8_t value)
 {
-    const uint8_t expected[4] = {cin, status(cin), number, value};
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, cap.pkt[i], 4);
+    assert_packet4(&cap, i, cin, status(cin), number, value);
 }
 
 static void assert_jog(uint32_t i, unsigned wheel, uint8_t value)
@@ -128,7 +111,7 @@ static void activate_and_seed(void)
 
 void setUp(void)
 {
-    memset(&cap, 0, sizeof cap);
+    capture_init(&cap);
     for (unsigned i = 0; i < POT_FILTER_RANK_COUNT; i++) {
         block_mid[i] = 32768u;
     }

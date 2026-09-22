@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "midi_capture.h"
 #include "midi_queue.h"
 #include "unity.h"
 
@@ -13,30 +14,8 @@ static const midi_queue_config_t cfg = {
     .per_tick_budget = 8,
 };
 
-/* Capture sink. `room` is how many more packets it accepts; -1 is unlimited. */
-#define CAPTURE_MAX 1024u
-typedef struct {
-    uint8_t pkt[CAPTURE_MAX][4];
-    uint32_t n;
-    int32_t room;
-} capture_t;
-
 static midi_queue_t q;
 static capture_t cap;
-
-static bool capture_write(void *ctx, const uint8_t packet[4])
-{
-    capture_t *c = ctx;
-    if (c->room == 0 || c->n >= CAPTURE_MAX) {
-        return false;
-    }
-    if (c->room > 0) {
-        c->room--;
-    }
-    memcpy(c->pkt[c->n], packet, 4);
-    c->n++;
-    return true;
-}
 
 static uint32_t drain(void)
 {
@@ -45,8 +24,7 @@ static uint32_t drain(void)
 
 void setUp(void)
 {
-    memset(&cap, 0, sizeof cap);
-    cap.room = -1;
+    capture_init(&cap);
     midi_queue_init(&q, &cfg);
     midi_queue_set_active(&q, true);
 }
@@ -55,8 +33,7 @@ void tearDown(void) {}
 
 static void assert_packet(uint32_t i, uint8_t b0, uint8_t b1, uint8_t b2, uint8_t b3)
 {
-    const uint8_t expected[4] = {b0, b1, b2, b3};
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, cap.pkt[i], 4);
+    assert_packet4(&cap, i, b0, b1, b2, b3);
 }
 
 /* CC on cable 0: byte 0 = CIN 0xB, byte 1 = 0xB0 | (channel - 1). */

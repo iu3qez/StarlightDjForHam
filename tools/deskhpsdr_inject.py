@@ -150,20 +150,28 @@ def find_property_version(lines: list[str]) -> str | None:
     return None
 
 
-def existing_midi_block(lines: list[str], number: int) -> dict[str, str]:
+def all_midi_blocks(lines: list[str]) -> dict[int, dict[str, str]]:
     """Every existing "midi[<number>].<suffix>" key/value in the file, keyed
-    by suffix (e.g. "entries", "entry[0].channel",
-    "entry[0].channel[0].event")."""
-    block: dict[str, str] = {}
+    by number and then by suffix (e.g. "entries", "entry[0].channel",
+    "entry[0].channel[0].event"). One pass over lines, grouping by the
+    captured number, instead of rescanning all lines per number."""
+    blocks: dict[int, dict[str, str]] = {}
     for line in lines:
         kv = split_kv(line)
         if kv is None:
             continue
         name, value = kv
         m = MIDI_KEY_RE.match(name)
-        if m is not None and int(m.group(1)) == number:
-            block[m.group(2)] = value
-    return block
+        if m is not None:
+            blocks.setdefault(int(m.group(1)), {})[m.group(2)] = value
+    return blocks
+
+
+def existing_midi_block(lines: list[str], number: int) -> dict[str, str]:
+    """Every existing "midi[<number>].<suffix>" key/value in the file, keyed
+    by suffix (e.g. "entries", "entry[0].channel",
+    "entry[0].channel[0].event")."""
+    return all_midi_blocks(lines).get(number, {})
 
 
 def strip_number_lines(lines: list[str], numbers: set[int]) -> list[str]:
@@ -233,9 +241,10 @@ def find_conflicts(
     """Numbers whose existing entry differs from what this layout would
     write. An existing entry identical to the generated one is already
     injected, not a conflict. A missing entry is not a conflict either."""
+    all_existing = all_midi_blocks(lines)
     conflicts = []
     for number, generated in blocks.items():
-        existing = existing_midi_block(lines, number)
+        existing = all_existing.get(number, {})
         if existing and existing != generated:
             conflicts.append((number, existing, generated))
     return conflicts
@@ -287,12 +296,8 @@ def apply_device_slot(lines: list[str], device_name: str) -> tuple[list[str], st
     replaced = False
     for line in lines:
         kv = split_kv(line)
-        if (
-            not replaced
-            and kv is not None
-            and MIDIDEVICE_KEY_RE.match(kv[0])
-            and int(MIDIDEVICE_KEY_RE.match(kv[0]).group(1)) == target_idx
-        ):
+        m = MIDIDEVICE_KEY_RE.match(kv[0]) if kv is not None else None
+        if not replaced and m is not None and int(m.group(1)) == target_idx:
             result.append(new_line)
             replaced = True
             continue

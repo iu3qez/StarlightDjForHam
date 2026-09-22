@@ -442,10 +442,38 @@ def render_coverage_report(data: dict[str, Any], functions: list[str]) -> str:
 
 _KIND_ENUM = {"jog": "STARLIGHT_KIND_JOG", "pot": "STARLIGHT_KIND_POT", "button": "STARLIGHT_KIND_BUTTON"}
 
+_SOURCE_KIND_ENUM = {
+    "jog": "STARLIGHT_SOURCE_JOG",
+    "adc_rank": "STARLIGHT_SOURCE_ADC_RANK",
+    "button_bit": "STARLIGHT_SOURCE_BUTTON_BIT",
+}
+
 
 def _c_string(value: str) -> str:
     escaped = value.replace("\\", "\\\\").replace('"', '\\"')
     return f'"{escaped}"'
+
+
+def _parse_source(source: str) -> tuple[str, int]:
+    """Split a validated source string into (source kind enum constant,
+    index), so app.c can read the index as a plain number instead of
+    re-parsing "<prefix><decimal>" at runtime.
+
+    jog_a/jog_b -> index 0/1 (matches MIDI_QUEUE_JOG_A/B in midi_queue.h).
+    adc_rank_N -> index N, the stock ADC rank 1-9 (app.c still converts it
+    to pot_filter's 0-8 rank index itself, as it does today).
+    button_bit_N -> index N, the debounce image bit 0-23.
+    """
+    jog_match = SOURCE_JOG_RE.match(source)
+    if jog_match:
+        return _SOURCE_KIND_ENUM["jog"], (0 if jog_match.group(1) == "a" else 1)
+    adc_match = SOURCE_ADC_RANK_RE.match(source)
+    if adc_match:
+        return _SOURCE_KIND_ENUM["adc_rank"], int(adc_match.group(1))
+    button_match = SOURCE_BUTTON_BIT_RE.match(source)
+    if button_match:
+        return _SOURCE_KIND_ENUM["button_bit"], int(button_match.group(1))
+    raise ValueError(f"{source}: not a recognised hardware source")
 
 
 def render_header(data: dict[str, Any]) -> str:
@@ -502,21 +530,33 @@ def render_header(data: dict[str, Any]) -> str:
     lines.append("    STARLIGHT_KIND_BUTTON = 2,")
     lines.append("} starlight_control_kind_t;")
     lines.append("")
+    lines.append("/* Parsed source: which hardware input, and its index within it. */")
+    lines.append("typedef enum {")
+    lines.append("    STARLIGHT_SOURCE_JOG = 0,        /* index 0 = A, 1 = B */")
+    lines.append("    STARLIGHT_SOURCE_ADC_RANK = 1,   /* index: stock ADC rank 1-9 */")
+    lines.append("    STARLIGHT_SOURCE_BUTTON_BIT = 2, /* index: debounce image bit 0-23 */")
+    lines.append("} starlight_source_kind_t;")
+    lines.append("")
     lines.append("typedef struct {")
-    lines.append("    const char *source;")
+    lines.append("    const char *source;  /* e.g. \"adc_rank_1\", kept for readability */")
     lines.append("    const char *function;")
     lines.append("    starlight_control_kind_t kind;")
     lines.append("    uint8_t number;")
+    lines.append("    starlight_source_kind_t source_kind;")
+    lines.append("    uint8_t source_index;")
     lines.append("} starlight_control_row_t;")
     lines.append("")
     lines.append("static const starlight_control_row_t starlight_control_rows[] = {")
     for row in rows:
+        source_kind, source_index = _parse_source(row["source"])
         lines.append(
             "    { "
             f"{_c_string(row['source'])}, "
             f"{_c_string(row['function'])}, "
             f"{_KIND_ENUM[row['kind']]}, "
-            f"{int(row['number'])}"
+            f"{int(row['number'])}, "
+            f"{source_kind}, "
+            f"{source_index}"
             " },"
         )
     lines.append("};")
@@ -586,11 +626,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"could not load {args.profile}: {exc}", file=sys.stderr)
         return 1
 
-    if args.command == "validate":
-        print(render_coverage_report(data, functions))
-        return 0
-
-    if args.command == "coverage":
+    if args.command in ("validate", "coverage"):
         print(render_coverage_report(data, functions))
         return 0
 

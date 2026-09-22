@@ -23,20 +23,17 @@ void pot_filter_set_active(pot_filter_t *f, bool active)
     f->active = active;
 }
 
-uint8_t pot_filter_value(const pot_filter_t *f, uint16_t raw)
-{
-    if (raw <= f->clamp_low) {
-        return 0u;
-    }
-    if (raw >= f->clamp_high) {
-        return 127u;
-    }
-    return (uint8_t)(raw >> POT_FILTER_SHIFT);
-}
-
 static bool in_rail_band(const pot_filter_t *f, uint16_t raw)
 {
     return raw <= f->clamp_low || raw >= f->clamp_high;
+}
+
+uint8_t pot_filter_value(const pot_filter_t *f, uint16_t raw)
+{
+    if (!in_rail_band(f, raw)) {
+        return (uint8_t)(raw >> POT_FILTER_SHIFT);
+    }
+    return (raw <= f->clamp_low) ? 0u : 127u;
 }
 
 bool pot_filter_update(pot_filter_t *f, unsigned rank, uint16_t raw, uint8_t *value)

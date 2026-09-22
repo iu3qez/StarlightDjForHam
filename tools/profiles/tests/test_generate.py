@@ -446,6 +446,43 @@ def test_header_contains_vid_and_product_string(tmp_path):
     assert "__TIME__" not in header and "__DATE__" not in header
 
 
+def test_header_rows_carry_parsed_source_kind_and_index(tmp_path):
+    """Each row's source (e.g. "adc_rank_2") is also emitted as a numeric
+    source_kind/source_index pair, so app.c does not have to re-parse the
+    string at runtime (U-fix5)."""
+    profile_path, functions_path = write_valid_fixture(tmp_path)
+    data, functions = load(profile_path, functions_path)
+    generate.validate_layout(data, functions)
+
+    header = generate.render_header(data)
+
+    assert "starlight_source_kind_t" in header
+    assert "STARLIGHT_SOURCE_JOG" in header
+    assert "STARLIGHT_SOURCE_ADC_RANK" in header
+    assert "STARLIGHT_SOURCE_BUTTON_BIT" in header
+    assert "source_kind" in header
+    assert "source_index" in header
+
+    # jog_a -> STARLIGHT_SOURCE_JOG index 0; jog_b -> index 1.
+    assert '"jog_a", "VFO", STARLIGHT_KIND_JOG, 1, STARLIGHT_SOURCE_JOG, 0' in header
+    assert '"jog_b", "RIT", STARLIGHT_KIND_JOG, 2, STARLIGHT_SOURCE_JOG, 1' in header
+    # adc_rank_2 -> STARLIGHT_SOURCE_ADC_RANK, index 2 (the stock rank).
+    assert "STARLIGHT_SOURCE_ADC_RANK, 2" in header
+    # button_bit_8 -> STARLIGHT_SOURCE_BUTTON_BIT, index 8.
+    assert "STARLIGHT_SOURCE_BUTTON_BIT, 8" in header
+
+
+def test_header_source_fields_are_deterministic(tmp_path):
+    profile_path, functions_path = write_valid_fixture(tmp_path)
+    data, functions = load(profile_path, functions_path)
+    generate.validate_layout(data, functions)
+
+    header_1 = generate.render_header(data)
+    header_2 = generate.render_header(data)
+
+    assert header_1 == header_2  # byte-identical, including the new fields
+
+
 def test_header_generation_is_byte_identical_across_processes(tmp_path):
     """Determinism at the file level: run the generator's header command
     twice on the same input and diff the bytes."""
