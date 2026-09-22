@@ -1,0 +1,331 @@
+# DJControl Starlight hardware
+
+Everything below was recovered by reverse engineering the stock firmware image
+(`flash_lo.bin`, read out over DFU) in Ghidra, cross-checked against PCB
+silkscreen visible in repair videos.
+
+Board revision seen on those videos: `(C) 2022 DJC STARLIGHT`.
+
+## Confidence levels
+
+The distinction matters, so it is marked throughout:
+
+- **Verified**: read directly out of the firmware disassembly, or measured on
+  this unit over USB.
+- **Inferred**: follows from the firmware plus the STM32F401 datasheet, with no
+  alternative left open.
+- **Unconfirmed**: needs the case open and a meter.
+
+All PCB component positions are **unconfirmed** on this unit. They come from
+video stills of a different console of the same revision.
+
+## MCU
+
+`U2`, **STM32F401RxT6**, LQFP64. The package is confirmed from photographs, the
+exact part number is not: the marking is covered by a QC paint pen mark in red
+and yellow. Isopropyl alcohol on a cotton bud normally lifts it without
+damaging the laser marking. Avoid acetone near the silkscreen.
+
+RC (256 KB flash) versus RE (512 KB) is **still open**. The stock firmware is
+96 KB and sits at the bottom of flash, so an RE part reads `0xFF` across its
+upper half exactly like an RC part. Three ways to settle it:
+
+1. Remove the paint pen and read the marking.
+2. Read the flash size register at `0x1FFF7A22`, 16 bit, value in KB. Trivial
+   over SWD. Worth one attempt over DFU first, which may refuse the address:
+   `dfu-util -a 0 -s 0x1FFF7A22:2 -U /tmp/flashsize.bin`
+3. `DBGMCU_IDCODE` at `0xE0042000` over SWD gives the family only
+   (F401 = `0x423`), not the size.
+
+## Clock tree (verified)
+
+- HSE crystal on PH0/PH1, **8 MHz**, hardcoded as `HSE_VALUE` in the firmware.
+- `PLLCFGR` = `0x07415408`, so M=8, N=336, P=4, Q=7.
+- SYSCLK **84 MHz**, APB1 = SYSCLK/4 = 21 MHz, so TIM2CLK = **42 MHz**.
+- USB clock from PLLQ = 48 MHz.
+
+The stock firmware runs TIM2 with PSC=100 and ARR=210, giving a 507.4 us
+interrupt and a 1.015 ms software tick used for debounce and LED animation.
+
+## Pin map
+
+| Pin | Stock configuration | Role |
+|---|---|---|
+| PA0 | analog | ADC1_IN0, scan rank 8 |
+| PA1 | analog | ADC1_IN1, rank 4 |
+| PA2 | analog | ADC1_IN2, rank 9 |
+| PA3 | analog | ADC1_IN3, rank 5 |
+| PA4 | analog | ADC1_IN4, rank 2, master volume knob |
+| PA5 | analog | ADC1_IN5, rank 3 |
+| PA6 | analog | ADC1_IN6, rank 6 |
+| PA7 | analog | ADC1_IN7, rank 1 |
+| PA8 | AF1, push-pull, pull-up, 25 MHz | TIM1_CH1, LED0 green |
+| PA9 | AF1 | TIM1_CH2, LED0 red |
+| PA10 | AF1 | TIM1_CH3, LED0 blue |
+| PA11 | AF10, 100 MHz | OTG_FS_DM |
+| PA12 | AF10, 100 MHz | OTG_FS_DP |
+| PA13 | never configured | SWDIO, keeps its reset alternate function |
+| PA14 | never configured | SWCLK, keeps its reset alternate function |
+| PA15 | AF6 | I2S3_WS, audio codec |
+| PB0 | input, pull-up | button, active low |
+| PB1 | input, pull-up | button, active low |
+| PB2 | output, driven low | codec control (also BOOT1) |
+| PB3 | AF5 | SPI1_SCK |
+| PB4 | AF5 | SPI1_MISO |
+| PB5 | AF5 | SPI1_MOSI |
+| PB6 | AF4, open drain, conditional | I2C1_SCL, codec control |
+| PB7 | AF4, open drain, conditional | I2C1_SDA, codec control |
+| PB8 | output, low then high | SPI1 chip select |
+| PB9 | input, no pull | jog A touch sense input |
+| PB10 | EXTI10 | jog B phase |
+| PB11 | **never configured** | **free** |
+| PB12 | AF5 | I2S2_WS, codec |
+| PB13 | AF5 | I2S2_CK, codec |
+| PB14 | input, no pull | jog B touch sense input |
+| PB15 | AF5 | I2S2_SD, codec |
+| PC0 | input, pull-up | button, active low |
+| PC1 | input, pull-up | button, active low |
+| PC2 | input, pull-up | button, active low |
+| PC3 | input, pull-up | button, active low |
+| PC4 | analog | ADC1_IN14, rank 7 |
+| PC5 | EXTI5 | jog B phase |
+| PC6 | AF5, 25 MHz | I2S2_MCK, codec |
+| PC7 | AF2, push-pull, pull-up | TIM3_CH2, LED1 green |
+| PC8 | AF2 | TIM3_CH3, LED1 red |
+| PC9 | AF2 | TIM3_CH4, LED1 blue |
+| PC10 | AF6 | I2S3_CK, codec |
+| PC11 | EXTI11 | jog A phase |
+| PC12 | AF6 | I2S3_SD, codec |
+| PC13 | input, **no pull** | button, active **high**, external pull fitted |
+| PC14 | output | jog touch drive line (also OSC32_IN) |
+| PC15 | **never configured** | **free** (OSC32_OUT) |
+| PD2 | EXTI2 | jog A phase |
+| PH0, PH1 | oscillator | HSE crystal, 8 MHz |
+
+Pin numbers on the LQFP64 package still need checking against the datasheet
+before soldering: NRST is pin 7, BOOT0 is pin 60, PA13 is pin 46, PA14 is
+pin 49.
+
+## Analog inputs
+
+Nine potentiometers: six knobs and three sliders. Nine ADC channels are
+configured, so nothing is unpopulated.
+
+ADC1 with DMA2 stream 0 channel 0, halfword transfers, FIFO enabled, buffer
+size 9, **normal mode not circular**, so the transfer is re-armed after every
+scan. Sample time is **28 cycles on every channel**.
+
+The firmware accumulates 32 scans and shifts right by 1, giving a 16 bit
+result. That is a block average with no memory between blocks, so any slow
+drift observed on the output is physical, not firmware smoothing.
+
+Scan order and identity, verified end to end because the array index is
+preserved from DMA buffer through the averaging to the MIDI table:
+
+| Rank | ADC ch | Pin | Stock MIDI |
+|---|---|---|---|
+| 1 | 7 | PA7 | ch 1, CC 0 |
+| 2 | 4 | PA4 | ch 1, CC 3, **master volume** |
+| 3 | 5 | PA5 | ch 1, CC 4 |
+| 4 | 1 | PA1 | ch 2, CC 0 |
+| 5 | 3 | PA3 | ch 3, CC 0 |
+| 6 | 6 | PA6 | ch 2, CC 8 |
+| 7 | 14 | PC4 | ch 3, CC 8 |
+| 8 | 0 | PA0 | ch 2, CC 2 |
+| 9 | 2 | PA2 | ch 3, CC 2 |
+
+Which physical control sits on each rank is only known for PA4. The rest needs
+either SWD (watch the averaged output array while turning each control) or a
+MIDI capture moving one control at a time.
+
+### Crosstalk between rank 2 and rank 3
+
+Moving the master knob on PA4 also moves the PA5 reading by about 6 percent of
+the applied change. PA4 and PA5 are consecutive ranks and share the
+sample-and-hold, and 28 cycles is short for a source with series resistance and
+no filter capacitor, so an insufficiently settled conversion carries part of
+the previous one.
+
+Two candidate causes, **not yet separated**:
+
+- a large series resistor on PA5 by design, in which case a custom firmware
+  simply uses a longer sample time. Nine channels at 480 cycles still leaves a
+  scan rate in the kHz;
+- a bad wiper connection on this unit, which would be a repair.
+
+The cheap test is a MIDI capture while sweeping the PA5 control through its
+full travel. A full 0 to 16383 sweep means the pot is fine.
+
+## Jog wheels
+
+**Optical**, silkscreened `OPTO_DA` and `OPTO_DB`, not mechanical encoders.
+Quadrature, decoded 4x, one EXTI line per phase:
+
+| Wheel | Phase A pin | Phase B pin |
+|---|---|---|
+| Jog A | PD2 (EXTI2) | PC11 (EXTI11) |
+| Jog B | PC5 (EXTI5) | PB10 (EXTI10) |
+
+The interrupt handlers do no filtering. They increment a signed counter, rearm
+the edge polarity and timestamp the edge.
+
+Counts per revolution are **not yet measured**. This matters for a custom
+firmware, because the ANDROMEDA host code assumes 480 counts per revolution.
+Counting chopper slots on a photograph answers the wrong question, since what
+matters is decoded counts after 4x quadrature.
+
+## Jog touch sensing
+
+No touch IC. The electrodes are bare PCB pads silkscreened `JOG_TOUCH_DA` and
+`JOG_TOUCH_DB`.
+
+PC14 is driven as a plain output and PB9 and PB14 are counted inputs, one per
+wheel, each on an EXTI line feeding a 16 bit counter. The firmware compares
+those counts against a threshold to decide "hand on the wheel". What the counts
+physically represent, most likely oscillator periods loaded by finger
+capacitance, has not been read out.
+
+Because PC14 is OSC32_IN and is used as a GPIO, **no 32.768 kHz crystal is
+fitted**. That makes PC15, which is OSC32_OUT, very likely unconnected on the
+PCB as well. Confirm with the board open before committing it to anything.
+
+## Buttons
+
+There is **no scan matrix**. The firmware builds a 5 byte image from three
+sources:
+
+| Image bits | Source |
+|---|---|
+| bytes 0 and 1, 16 buttons | one 16 bit SPI1 read, inverted |
+| byte 2 bit 0 | PC1, active low |
+| byte 2 bit 1 | PC0, active low |
+| byte 2 bit 3 | PC13, active **high** |
+| byte 2 bit 4 | PB0, active low |
+| byte 2 bit 5 | PC3, active low |
+| byte 2 bits 2 and 6 | PB1, active low, sets both bits |
+| byte 2 bit 7 | PC2, active low |
+| byte 3 bit 0 | jog A touch flag |
+| byte 3 bit 1 | jog B touch flag |
+
+Debounce is 20 ticks of the 1.015 ms software tick, so about 20.3 ms.
+
+The SPI1 device on PB3/PB4/PB5 with chip select on PB8 is therefore a 16 bit
+input expander. The init writes `0x0000` then `0x0041` and reads back two 16
+bit words. `0x41` matches the MCP23S17 read opcode, but the part number is
+**unconfirmed** and must be read off the package.
+
+## RGB base lighting
+
+Two independently driven RGB zones, `LED0` and `LED1`, presumably deck A and
+deck B. Nine bit PWM, computed as brightness (0, 1 or 2) times colour (0 to
+255), so full scale is `0x1FE`.
+
+| Zone | Green | Red | Blue |
+|---|---|---|---|
+| LED0 | PA8, TIM1_CH1 | PA9, TIM1_CH2 | PA10, TIM1_CH3 |
+| LED1 | PC7, TIM3_CH2 | PC8, TIM3_CH3 | PC9, TIM3_CH4 |
+
+LED1 sits on TIM3 channels 2, 3 and 4 rather than 1, 2 and 3 because the only
+port C pin for TIM3_CH1 is PC6, which this design assigns to I2S2_MCK.
+
+The stock firmware animates these from the 1.015 ms tick with six modes:
+static, blink at 1 Hz, strobe, a 87 step breathing curve at 5.2 s per cycle,
+breathing with colour rotation, and stepped colour rotation. Crossfades run 50
+linear steps of 11 ticks, about 0.56 s.
+
+## Audio codec
+
+An I2S codec occupies PA15, PB2, PB6, PB7, PB12, PB13, PB15, PC6, PC10 and
+PC12, with I2C1 on PB6/PB7 for its control registers. The part has not been
+identified.
+
+Dropping USB audio in a custom firmware frees all ten pins, which is where a
+key line or PTT output would come from. Reusing them requires checking what
+the codec drives when its control interface is left unconfigured, and the
+headphone output must be physically disconnected from the jack before that
+jack is reused for anything else. The amplifier output is low impedance and a
+paddle shorting it to ground will destroy it.
+
+## USB
+
+- Application: VID `06F8`, PID `0822`, bcdDevice `0x08B3`, full speed,
+  composite MIDI plus USB audio class.
+- ST ROM DFU bootloader: VID `0483`, PID `DF11`, bootloader version 2.2.
+
+There is **no proprietary bootloader**. The application itself jumps to the ST
+ROM DFU when Bass/Filter is held at plug-in. Any firmware written from scratch
+must reimplement that jump, otherwise recovery needs the case open. A patch of
+the stock image preserves it for free.
+
+DFU enumerates correctly through a VIA hub, so a dock is fine.
+
+## Debug and recovery
+
+Read protection is at **level 0**: option byte `0x1FFFC001` = `0xAA`, nWRP
+`0x7FFF`. Flash reads out and writes back without restriction.
+
+### J_DEBUG
+
+An **unpopulated connector footprint** silkscreened `J_DEBUG`, two rows of four
+or five SMD pads inside a rectangular outline with a corner notch as the pin 1
+marker. Rail and ground test points sit right beside it: `TP_3.3VD_MAIN`,
+`TP_DGND1`, `TP_DGND5`, `5VD_USB_CON`.
+
+This is the production test and programming footprint, so the pads are on real
+nets. Almost certainly SWD, because the design has no spare UART: USART1 would
+be PA9/PA10 (LED PWM), USART2 would be PA2/PA3 (ADC), USART6 would be PC6/PC7
+(codec and LED). All taken.
+
+SWD itself is definitely alive, because PA13 and PA14 appear in no GPIO init
+call and therefore keep their reset alternate function. PB3 and PB4 are JTDO
+and NJTRST but are assigned to SPI1, so full JTAG is gone. Two wire SWD is
+unaffected.
+
+Identify the pads with a continuity meter, console unplugged:
+
+| Target | MCU pin, LQFP64 |
+|---|---|
+| SWDIO | PA13, pin 46 |
+| SWCLK | PA14, pin 49 |
+| NRST | pin 7 |
+| BOOT0 | pin 60 |
+| 3V3 | `TP_3.3VD_MAIN` |
+| GND | `TP_DGND1` or `TP_DGND5` |
+
+Power the console from USB as usual and connect only SWDIO, SWCLK, GND and
+NRST, letting the probe sense 3.3 V on VTref. Do not feed power in from the
+probe.
+
+### Recovery routes, in order of convenience
+
+1. DFU: hold Bass/Filter while plugging in, then `dfu-util`.
+2. SWD through `J_DEBUG`, independent of whatever is in flash.
+3. BOOT0 high at reset, pin 60, case open.
+
+## Free GPIO
+
+Only **PB11** and **PC15** are never configured by the stock firmware, and both
+are **unconfirmed as unconnected on the PCB**. Check before committing them.
+
+EXTI availability: EXTI11 is taken by PC11 for jog A, so PB11 cannot have its
+own external interrupt. EXTI15 appears unused, so PC15 could. For a CW paddle
+this is irrelevant: at 40 WPM a dit is 30 ms and the main loop already runs on
+a 1.015 ms tick, so polling with debounce is ample.
+
+Dropping the audio codec adds the ten codec pins listed above.
+
+## Open hardware questions
+
+1. Full travel sweep of the PA5 control: settles whether the rank 2 to rank 3
+   crosstalk is sample timing or a faulty wiper.
+2. Decoded jog counts per revolution, measured over 10 slow turns.
+3. MCU marking under the paint pen: RC or RE.
+4. `J_DEBUG` pad count and pinout.
+5. Part number of the SPI input expander.
+6. Whether PB11 and PC15 are really unconnected.
+7. Which physical control sits on each ADC rank other than PA4.
+
+The silkscreen is fully annotated with functional names (`VOL_MASTER`,
+`XFADER`, `BASS_FILTER_DA`, `K1_DA_BTN`, `OPTO_DA`, `JOG_TOUCH_DA` and so on),
+so high resolution photographs of both sides of the board are worth more than
+any amount of probing.

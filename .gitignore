@@ -1,0 +1,18 @@
+# Build output
+build/
+*.o
+*.elf
+*.bin
+*.hex
+*.map
+*.lst
+
+# Python
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+# Editors and tooling
+.claude/
+.DS_Store
