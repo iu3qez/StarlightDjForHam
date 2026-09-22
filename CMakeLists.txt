@@ -41,18 +41,20 @@ set(LINKER_SCRIPT    ${FW_DIR}/linker/stm32f401xc.ld)
 
 file(GLOB FW_SRC_SOURCES CONFIGURE_DEPENDS ${FW_DIR}/src/*.c)
 
-# TinyUSB sources. Empty until U4 adds the device stack, the MIDI class and the
-# DWC2 port, for example:
-#   ${THIRD_DIR}/tinyusb/src/tusb.c
-#   ${THIRD_DIR}/tinyusb/src/common/tusb_fifo.c
-#   ${THIRD_DIR}/tinyusb/src/device/usbd.c
-#   ${THIRD_DIR}/tinyusb/src/device/usbd_control.c
-#   ${THIRD_DIR}/tinyusb/src/class/midi/midi_device.c
-#   ${THIRD_DIR}/tinyusb/src/portable/synopsys/dwc2/dcd_dwc2.c
-set(TINYUSB_SOURCES)
-# TinyUSB include directory, added by U4 together with the sources:
-#   ${THIRD_DIR}/tinyusb/src
-set(TINYUSB_INCLUDE_DIRS)
+# TinyUSB 0.21.0 device stack: core, MIDI class and the DWC2 port for the
+# STM32F401 OTG_FS core (U4), the device subset of src/tinyusb.mk. 0.21.0 has
+# no usbd_control.c: control transfers are in usbd.c. Configuration in
+# firmware/include/tusb_config.h.
+set(TINYUSB_DIR ${THIRD_DIR}/tinyusb/src)
+set(TINYUSB_SOURCES
+    ${TINYUSB_DIR}/tusb.c
+    ${TINYUSB_DIR}/common/tusb_fifo.c
+    ${TINYUSB_DIR}/device/usbd.c
+    ${TINYUSB_DIR}/class/midi/midi_device.c
+    ${TINYUSB_DIR}/portable/synopsys/dwc2/dcd_dwc2.c
+    ${TINYUSB_DIR}/portable/synopsys/dwc2/dwc2_common.c
+)
+set(TINYUSB_INCLUDE_DIRS ${TINYUSB_DIR})
 
 # ---------------------------------------------------------------------------
 # Generated firmware control table (KTD10, U2)
