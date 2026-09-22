@@ -20,14 +20,24 @@ Steps, in order (KTD12):
   2. Refuse unless the file has property_version=3.00.
   3. Abort, listing each differing number and its existing entries, unless
      the existing entry is identical to the one this layout would generate
-     (already injected) or --replace is given.
-  4. Write a timestamped backup next to the file.
+     (already injected), is deskHPSDR's own entries=0 filler for an unbound
+     number (midiSaveState writes this for all 129 numbers it does not use;
+     src/midi_menu.c:1130-1174), or --replace is given.
+  4. If the resulting file would be byte-identical to the current one,
+     write nothing (no backup either) and report "already injected,
+     nothing written". Otherwise write a timestamped backup next to the
+     file.
   5. Remove every existing midi[N] block for this layout's numbers, and
      write them again (updates midi[N].entries accordingly).
   6. Add the device name to the first free mididevice[] slot, if absent.
   7. Write through a temporary file and os.replace.
 
---restore puts back the latest backup, byte for byte.
+Running inject twice in a row is safe: the second run changes nothing and
+writes no extra backup.
+
+--restore saves the file's current content to a timestamped .prerestore
+copy (never itself a restore point), then puts back the newest backup that
+does not already contain this layout's generated blocks, byte for byte.
 
 Rows are read through tools/profiles/generate.py's validation and JSON
 intermediate (imported directly, not re-implemented here), so a layout rule
@@ -235,17 +245,27 @@ def build_target_blocks(control_rows: list[dict], channel: int) -> dict[int, dic
     return blocks
 
 
+def is_filler_block(block: dict[str, str]) -> bool:
+    """True for a block that is only deskHPSDR's own "no binding here"
+    filler: midiSaveState (src/midi_menu.c:1130-1174) writes
+    midi[i].entries=0 for every one of the 129 numbers that has no bound
+    command, with no entry[...] keys at all. Such a block carries no real
+    binding and must be treated the same as a missing one."""
+    return block.get("entries") == "0" and not any(k.startswith("entry[") for k in block)
+
+
 def find_conflicts(
     lines: list[str], blocks: dict[int, dict[str, str]]
 ) -> list[tuple[int, dict[str, str], dict[str, str]]]:
     """Numbers whose existing entry differs from what this layout would
     write. An existing entry identical to the generated one is already
-    injected, not a conflict. A missing entry is not a conflict either."""
+    injected, not a conflict. A missing entry, and deskHPSDR's own
+    entries=0 filler for an unbound number, are not conflicts either."""
     all_existing = all_midi_blocks(lines)
     conflicts = []
     for number, generated in blocks.items():
         existing = all_existing.get(number, {})
-        if existing and existing != generated:
+        if existing and not is_filler_block(existing) and existing != generated:
             conflicts.append((number, existing, generated))
     return conflicts
 
@@ -345,14 +365,54 @@ def write_backup(props_path: Path, original_text: str) -> Path:
     return backup_path
 
 
-def find_latest_backup(props_path: Path) -> Path | None:
+def write_prerestore_backup(props_path: Path, current_text: str) -> Path:
+    """Timestamped copy of the file's content right before --restore
+    overwrites it. Suffixed ".prerestore", not ".bak", so
+    find_latest_backup never picks it as a restore point."""
+    timestamp = datetime.datetime.now().strftime("%Y%m%d%H%M%S%f")
+    path = props_path.with_name(f"{props_path.name}.{timestamp}.prerestore")
+    path.write_bytes(current_text.encode("utf-8"))
+    return path
+
+
+def _backup_already_has_layout(path: Path, blocks: dict[int, dict[str, str]]) -> bool:
+    """True when this backup's content already contains every one of this
+    layout's generated midi[N] blocks, i.e. it was taken after an
+    injection rather than before one."""
+    if not blocks:
+        return False
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return False
+    existing = all_midi_blocks(lines)
+    return all(existing.get(number) == generated for number, generated in blocks.items())
+
+
+def find_latest_backup(
+    props_path: Path, blocks: dict[int, dict[str, str]] | None = None
+) -> Path | None:
+    """The backup to restore from. Newest by name (the timestamp sorts
+    chronologically as a string), except that a backup which already
+    contains this layout's generated blocks is skipped in favour of an
+    older one that does not (finding #5: a re-run of inject that found
+    nothing to change writes no new backup, but an older leftover
+    already-injected backup, or one from a run that did change something
+    else, must not become the restore point). With a single backup, or
+    with no blocks to check against, the newest one is returned as
+    before."""
     pattern = re.compile(re.escape(props_path.name) + BACKUP_SUFFIX_RE_TEMPLATE)
     if not props_path.parent.is_dir():
         return None
     candidates = [p for p in props_path.parent.iterdir() if pattern.match(p.name)]
     if not candidates:
         return None
-    return max(candidates, key=lambda p: p.name)
+    candidates.sort(key=lambda p: p.name, reverse=True)
+    if blocks:
+        for candidate in candidates:
+            if not _backup_already_has_layout(candidate, blocks):
+                return candidate
+    return candidates[0]
 
 
 # ---------------------------------------------------------------------------
@@ -425,11 +485,19 @@ def run_inject(
             print(device_line, file=out)
         return 0
 
+    new_content = ("\n".join(new_lines) + "\n").encode("utf-8") if new_lines else b""
+
+    # Nothing would change: do not touch the file or write a backup for it
+    # (finding #5). This is the common case of re-running inject after an
+    # earlier, identical run.
+    if new_content == original_text.encode("utf-8"):
+        print("already injected, nothing written", file=out)
+        return 0
+
     # Step 4: timestamped backup.
     backup_path = write_backup(props_path, original_text)
 
     # Steps 5-7: rewrite and atomic replace.
-    new_content = ("\n".join(new_lines) + "\n").encode("utf-8") if new_lines else b""
     try:
         _atomic_write(props_path, new_content, _fail_before_rename=_fail_before_rename)
     except Exception as exc:
@@ -444,6 +512,8 @@ def run_restore(
     props_path: Path,
     *,
     process_check: Callable[[], bool],
+    profile_path: Path = DEFAULT_PROFILE_PATH,
+    functions_path: Path = DEFAULT_FUNCTIONS_PATH,
     _fail_before_rename: bool = False,
     out=sys.stdout,
     err=sys.stderr,
@@ -452,10 +522,28 @@ def run_restore(
         print(f"deskhpsdr is running; refusing to touch {props_path}", file=err)
         return 1
 
-    backup_path = find_latest_backup(props_path)
+    # Load this layout's generated blocks so find_latest_backup can skip a
+    # backup that already contains them. Restore must still work even when
+    # profiles.toml cannot be loaded (e.g. it changed since the backup was
+    # taken); fall back to plain newest-first in that case.
+    blocks: dict[int, dict[str, str]] = {}
+    try:
+        global_section, control_rows = load_layout_rows(profile_path, functions_path)
+        blocks = build_target_blocks(control_rows, int(global_section["channel"]))
+    except Exception:
+        blocks = {}
+
+    backup_path = find_latest_backup(props_path, blocks)
     if backup_path is None:
         print(f"no backup found for {props_path}", file=err)
         return 1
+
+    # Save the current content before overwriting it (residual finding):
+    # a backup that never gets picked as a restore point of its own.
+    prerestore_path = None
+    if props_path.is_file():
+        current_text = props_path.read_text(encoding="utf-8")
+        prerestore_path = write_prerestore_backup(props_path, current_text)
 
     raw = backup_path.read_bytes()
     try:
@@ -464,6 +552,8 @@ def run_restore(
         print(f"{props_path}: failed to restore ({exc})", file=err)
         return 1
 
+    if prerestore_path is not None:
+        print(f"saved current content to {prerestore_path}", file=out)
     print(f"restored {props_path} from {backup_path}", file=out)
     return 0
 
@@ -508,7 +598,13 @@ def main(
     check = process_check if process_check is not None else deskhpsdr_is_running
 
     if args.restore:
-        return run_restore(args.props, process_check=check, _fail_before_rename=_fail_before_rename)
+        return run_restore(
+            args.props,
+            process_check=check,
+            profile_path=args.profile,
+            functions_path=args.functions,
+            _fail_before_rename=_fail_before_rename,
+        )
 
     return run_inject(
         args.props,

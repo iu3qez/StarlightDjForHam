@@ -1,9 +1,8 @@
 # Upstream issue draft: dl1bz/deskhpsdr
 
 **Status: draft. Not filed.** This is prepared for the owner (IU3QEZ) to review
-and file. See `CLAUDE.md` "Documentation conventions" and `STRATEGY.md`
-"Boundaries": a missing host capability gets an upstream issue, not a fork
-this project maintains.
+and file. See `STRATEGY.md` "Boundaries": a missing host capability gets an
+upstream issue, not a fork this project maintains.
 
 Target repository: `dl1bz/deskhpsdr`. References below are to commit
 `5d36ec1`.

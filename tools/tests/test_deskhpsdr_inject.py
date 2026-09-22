@@ -125,6 +125,53 @@ def test_conflicting_entry_succeeds_with_replace(props_fixture, mini_layout):
 
 
 # ---------------------------------------------------------------------------
+# deskHPSDR's midi[N].entries=0 filler is not a conflict (finding #4)
+# ---------------------------------------------------------------------------
+
+
+def test_entries_zero_filler_is_not_a_conflict_but_real_bindings_are(props_fixture, mini_layout):
+    """entries_zero.props is in the shape deskHPSDR's midiSaveState writes:
+    midi[1/2/3/4/10/18].entries=0 with no entry[...] keys (unbound numbers,
+    some used by this layout, some not), a real binding on midi[16] (a
+    number this layout also uses, with a different action: a genuine
+    conflict), and a real binding on midi[50] (a number this layout does
+    not use, which must survive untouched)."""
+    props_path = props_fixture("entries_zero.props")
+    profile_path, functions_path = mini_layout
+    err = io.StringIO()
+
+    rc = inj.run_inject(
+        props_path, replace=False, dry_run=False, process_check=not_running,
+        profile_path=profile_path, functions_path=functions_path, err=err,
+    )
+
+    # Only the real conflict (midi[16]) is reported; the entries=0 filler on
+    # midi[1], midi[3], midi[10] and midi[18] is not.
+    assert rc != 0
+    message = err.getvalue()
+    assert "midi[16]" in message
+    assert "midi[1]" not in message
+    assert "midi[3]" not in message
+    assert "midi[10]" not in message
+    assert "midi[18]" not in message
+
+    rc = inj.run_inject(
+        props_path, replace=True, dry_run=False, process_check=not_running,
+        profile_path=profile_path, functions_path=functions_path,
+    )
+    assert rc == 0
+    text = props_path.read_text(encoding="utf-8")
+    # The filler numbers got the real layout content.
+    assert "midi[1].entry[0].channel[0].action=VFO" in text
+    # midi[16] was replaced.
+    assert "midi[16].entry[0].channel[0].action=CW-ZERO" in text
+    assert "action=SNB" not in text
+    # midi[50] is outside this layout and is left exactly as it was.
+    assert "midi[50].entries=1" in text
+    assert "midi[50].entry[0].channel[0].action=SPKR" in text
+
+
+# ---------------------------------------------------------------------------
 # Idempotency: running twice equals running once
 # ---------------------------------------------------------------------------
 
@@ -151,6 +198,35 @@ def test_running_twice_gives_the_same_file_as_running_once(props_fixture, mini_l
     assert once == twice
     # Device name was added exactly once, not duplicated on the second run.
     assert twice.decode("utf-8").count("StarlightMiniTest") == 1
+
+
+# ---------------------------------------------------------------------------
+# Re-running inject when nothing changed writes no new backup (finding #5)
+# ---------------------------------------------------------------------------
+
+
+def test_second_identical_inject_writes_no_backup_and_reports_noop(props_fixture, mini_layout):
+    props_path = props_fixture("base.props")
+    profile_path, functions_path = mini_layout
+
+    rc1 = inj.run_inject(
+        props_path, replace=False, dry_run=False, process_check=not_running,
+        profile_path=profile_path, functions_path=functions_path,
+    )
+    assert rc1 == 0
+    backups_after_first = list(props_path.parent.glob("*.bak"))
+    assert len(backups_after_first) == 1
+
+    out = io.StringIO()
+    rc2 = inj.run_inject(
+        props_path, replace=False, dry_run=False, process_check=not_running,
+        profile_path=profile_path, functions_path=functions_path, out=out,
+    )
+    assert rc2 == 0
+    assert "already injected, nothing written" in out.getvalue()
+
+    backups_after_second = list(props_path.parent.glob("*.bak"))
+    assert backups_after_second == backups_after_first  # no new backup
 
 
 # ---------------------------------------------------------------------------
@@ -198,6 +274,63 @@ def test_restore_without_a_backup_fails_cleanly(props_fixture):
 
     assert rc != 0
     assert props_path.read_bytes() == before
+
+
+def test_restore_skips_a_newer_backup_that_already_has_the_layout(props_fixture, mini_layout):
+    """inject, inject again, restore -> byte-identical to the pre-injection
+    fixture, even when a backup newer than the real pre-injection one
+    already contains this layout's generated blocks (finding #5: a stray
+    or leftover post-injection backup must not become the restore point)."""
+    props_path = props_fixture("base.props")
+    before = props_path.read_bytes()
+    profile_path, functions_path = mini_layout
+
+    rc = inj.run_inject(
+        props_path, replace=False, dry_run=False, process_check=not_running,
+        profile_path=profile_path, functions_path=functions_path,
+    )
+    assert rc == 0
+    injected = props_path.read_bytes()
+
+    # A second backup, sorted after the real one by name, that already
+    # holds the injected content.
+    later_backup = props_path.with_name(f"{props_path.name}.99999999999999999999.bak")
+    later_backup.write_bytes(injected)
+
+    rc_restore = inj.run_restore(
+        props_path, process_check=not_running,
+        profile_path=profile_path, functions_path=functions_path,
+    )
+    assert rc_restore == 0
+    assert props_path.read_bytes() == before
+
+
+def test_restore_saves_current_content_before_overwriting(props_fixture, mini_layout):
+    props_path = props_fixture("base.props")
+    before = props_path.read_bytes()
+    profile_path, functions_path = mini_layout
+
+    inj.run_inject(
+        props_path, replace=False, dry_run=False, process_check=not_running,
+        profile_path=profile_path, functions_path=functions_path,
+    )
+    injected = props_path.read_bytes()
+
+    out = io.StringIO()
+    rc = inj.run_restore(
+        props_path, process_check=not_running,
+        profile_path=profile_path, functions_path=functions_path, out=out,
+    )
+    assert rc == 0
+    assert props_path.read_bytes() == before
+
+    prerestore_files = list(props_path.parent.glob("*.prerestore"))
+    assert len(prerestore_files) == 1
+    assert prerestore_files[0].read_bytes() == injected
+    assert str(prerestore_files[0]) in out.getvalue()
+
+    # The .prerestore file is never itself a restore candidate.
+    assert inj.find_latest_backup(props_path) != prerestore_files[0]
 
 
 # ---------------------------------------------------------------------------

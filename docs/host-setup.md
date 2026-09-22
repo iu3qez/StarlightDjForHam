@@ -32,10 +32,13 @@ props file.
 2. **Close deskHPSDR.** The injection script refuses to run while a process
    named `deskhpsdr` is active (R16).
 
-3. **Find the props file.** It is named after the radio's MAC address
-   (`radio.c:1707`) and sits in deskHPSDR's working directory (the directory
-   `getcwd` returns at start-up, from `main.c`), not a fixed path. Locate it
-   with the deskHPSDR working directory you use to launch it.
+3. **Find the props file.** On macOS it is
+   `~/Library/Application Support/deskHPSDR/<MAC-address>.props`, named
+   after the radio's MAC address (`radio.c:1699`). deskHPSDR chdirs into
+   `$HOME/Library/Application Support/deskHPSDR` at start-up, before any
+   props file is read or written (`src/startup.c:179`, commit `40ee3716`),
+   so this location does not depend on where deskHPSDR was launched from.
+   On Linux the same start-up code uses `$HOME/.config/deskhpsdr` instead.
 
 4. **Dry run first.** Prints the lines that would be written; writes
    nothing:
@@ -46,14 +49,20 @@ props file.
 
 5. **Inject.** Refuses unless `property_version=3.00`, aborts and lists any
    existing entry that differs from what this layout would write (add
-   `--replace` to overwrite after reviewing that list), writes a timestamped
-   backup next to the props file, then writes the layout:
+   `--replace` to overwrite after reviewing that list; deskHPSDR's own
+   `entries=0` filler for a number nothing is bound to is not treated as a
+   conflict), writes a timestamped backup next to the props file, then
+   writes the layout:
 
    ```bash
    uv run tools/deskhpsdr_inject.py --props <path-to-props-file>
    # or, after reviewing a conflict list:
    uv run tools/deskhpsdr_inject.py --props <path-to-props-file> --replace
    ```
+
+   Running this command twice is safe: the second run finds nothing to
+   change, writes no extra backup, and reports "already injected, nothing
+   written".
 
 6. **Start deskHPSDR** with the console plugged in.
 
@@ -66,7 +75,10 @@ props file.
    exit even though the entries survive. Recovery is the same as step 7:
    open the MIDI menu and tick the device again.
 
-9. **Restore, if needed.** Puts back the latest backup, byte for byte:
+9. **Restore, if needed.** Puts back the latest backup that does not
+   already hold this layout, byte for byte. Before overwriting, it also
+   saves the file's current content to a timestamped `.prerestore` copy
+   (printed on success), so nothing already on disk is lost:
 
    ```bash
    uv run tools/deskhpsdr_inject.py --props <path-to-props-file> --restore
