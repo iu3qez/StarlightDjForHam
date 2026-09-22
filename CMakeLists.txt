@@ -1,0 +1,92 @@
+cmake_minimum_required(VERSION 3.20)
+
+# Two builds from one project:
+#   target: cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=cmake/arm-none-eabi.cmake
+#   host:   cmake -S . -B build-host -DSTARLIGHT_HOST_TESTS=ON
+option(STARLIGHT_HOST_TESTS "Build firmware/lib and the Unity tests with the native compiler" OFF)
+
+project(starlight C)
+
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS ON)
+
+set(FW_DIR    ${CMAKE_CURRENT_SOURCE_DIR}/firmware)
+set(THIRD_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
+
+# Hardware-independent modules (KTD3). Built into both the target and the host tests.
+file(GLOB FW_LIB_SOURCES CONFIGURE_DEPENDS ${FW_DIR}/lib/*.c)
+
+if(STARLIGHT_HOST_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+    return()
+endif()
+
+# ---------------------------------------------------------------------------
+# Target build for the STM32F401
+# ---------------------------------------------------------------------------
+
+if(NOT CMAKE_CROSSCOMPILING)
+    message(FATAL_ERROR "The target build needs -DCMAKE_TOOLCHAIN_FILE=cmake/arm-none-eabi.cmake. "
+                        "For the host tests use -DSTARLIGHT_HOST_TESTS=ON.")
+endif()
+
+enable_language(ASM)
+
+set(CMSIS_DEVICE_DIR ${THIRD_DIR}/cmsis-device-f4)
+set(LINKER_SCRIPT    ${FW_DIR}/linker/stm32f401xc.ld)
+
+file(GLOB FW_SRC_SOURCES CONFIGURE_DEPENDS ${FW_DIR}/src/*.c)
+
+# TinyUSB sources. Empty until U4 adds the device stack, the MIDI class and the
+# DWC2 port, for example:
+#   ${THIRD_DIR}/tinyusb/src/tusb.c
+#   ${THIRD_DIR}/tinyusb/src/common/tusb_fifo.c
+#   ${THIRD_DIR}/tinyusb/src/device/usbd.c
+#   ${THIRD_DIR}/tinyusb/src/device/usbd_control.c
+#   ${THIRD_DIR}/tinyusb/src/class/midi/midi_device.c
+#   ${THIRD_DIR}/tinyusb/src/portable/synopsys/dwc2/dcd_dwc2.c
+set(TINYUSB_SOURCES)
+# TinyUSB include directory, added by U4 together with the sources:
+#   ${THIRD_DIR}/tinyusb/src
+set(TINYUSB_INCLUDE_DIRS)
+
+add_executable(starlight
+    ${FW_SRC_SOURCES}
+    ${FW_LIB_SOURCES}
+    ${TINYUSB_SOURCES}
+    ${CMSIS_DEVICE_DIR}/Source/Templates/gcc/startup_stm32f401xc.s
+    ${CMSIS_DEVICE_DIR}/Source/Templates/system_stm32f4xx.c
+)
+
+set_target_properties(starlight PROPERTIES SUFFIX ".elf")
+
+target_compile_definitions(starlight PRIVATE
+    STM32F401xC
+    USE_FULL_LL_DRIVER
+)
+
+target_include_directories(starlight PRIVATE
+    ${FW_DIR}/include
+    ${FW_DIR}/lib
+    ${THIRD_DIR}/cmsis-core/Core/Include
+    ${CMSIS_DEVICE_DIR}/Include
+    ${THIRD_DIR}/stm32f4xx-hal-driver/Inc
+    ${TINYUSB_INCLUDE_DIRS}
+)
+
+target_link_options(starlight PRIVATE
+    -T${LINKER_SCRIPT}
+    -Wl,-Map=${CMAKE_BINARY_DIR}/starlight.map
+    -Wl,--print-memory-usage
+)
+set_property(TARGET starlight APPEND PROPERTY LINK_DEPENDS ${LINKER_SCRIPT})
+
+# Raw image for DFU at 0x08000000, then the section sizes.
+add_custom_command(TARGET starlight POST_BUILD
+    COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:starlight> ${CMAKE_BINARY_DIR}/starlight.bin
+    COMMAND ${CMAKE_SIZE} $<TARGET_FILE:starlight>
+    BYPRODUCTS ${CMAKE_BINARY_DIR}/starlight.bin
+    COMMENT "Writing starlight.bin"
+)
