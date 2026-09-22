@@ -138,13 +138,18 @@ Which physical control sits on each rank is only known for PA4. The rest needs
 either SWD (watch the averaged output array while turning each control) or a
 MIDI capture moving one control at a time.
 
-### Crosstalk between rank 2 and rank 3
+### Leak from the PA4 control into PA5
 
-Moving the master knob on PA4 also moves the PA5 reading by about 6 percent of
-the applied change. PA4 and PA5 are consecutive ranks and share the
+**Measured.** Moving the master knob on PA4 also moves the PA5 reading by about
+6 percent of the applied change. The capture is `captures/capture_master.log` in
+the `starlight` repository.
+
+**Hypothesis, untested.** PA4 and PA5 are consecutive ranks and share the
 sample-and-hold, and 28 cycles is short for a source with series resistance and
-no filter capacitor, so an insufficiently settled conversion carries part of
-the previous one.
+no filter capacitor, so an insufficiently settled conversion would carry part of
+the previous one. This explanation has not been verified, and verifying it is
+not being attempted now. Treat the leak as a defect to be removed, not as a
+diagnosed mechanism.
 
 Two candidate causes, **not yet separated**:
 
@@ -316,8 +321,8 @@ Dropping the audio codec adds the ten codec pins listed above.
 
 ## Open hardware questions
 
-1. Full travel sweep of the PA5 control: settles whether the rank 2 to rank 3
-   crosstalk is sample timing or a faulty wiper.
+1. Full travel sweep of the PA5 control: settles whether the PA4 to PA5 leak is
+   sample timing or a faulty wiper.
 2. Decoded jog counts per revolution, measured over 10 slow turns.
 3. MCU marking under the paint pen: RC or RE.
 4. `J_DEBUG` pad count and pinout.
