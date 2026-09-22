@@ -1,0 +1,219 @@
+# Layout description for the StarlightDjForHam step 1 firmware (KD3, R13).
+#
+# One flat layout, no profile switching. Every physical assignment marked
+# label = "provisional" is a guess: docs/hardware.md open question 7 records
+# that which physical pot or button sits on which ADC rank or button-image
+# bit is only partly known (PA4 / rank 2 is the one confirmed exception, and
+# even there only the physical identity is known, not that it should carry
+# this build's "CW WPM" function). jog A = VFO and jog B = RIT are guesses
+# too: nothing ties either wheel to a specific host function yet.
+#
+# Sources for desk_action and thetis_cmd: deskHPSDR commit 5d36ec1
+# (src/actions.c, ActionTable, column 3) and Thetis commit 852bf0e
+# (Midi2Cat.Data/CatCmdDb.cs, CatCmd enum). generate.py embeds and validates
+# against both full tables.
+#
+# Numbering (KTD6): channel 1 for all controls (see [global]). One number per
+# control, unique across notes and CCs. 32-63 rejected for both notes and
+# CCs. CC 120-127 rejected. Jogs and pots use "number" as a CC number;
+# buttons use "number" as a MIDI note number.
+
+[global]
+device_name = "StarlightDjForHam"
+usb_vid = 0x1209
+usb_pid = 0x0001
+channel = 1
+pa5_reserved = true  # KTD8: ADC rank 3 / PA5 stays unassigned until the PA5 sweep capture.
+
+[global.jog]
+smoothing_counts = 4       # KTD7 step 3: interval smoothed over the last 4 counts.
+rest_timeout_ms = 50       # KTD7 step 2: 50 ms with no count while moving -> rest.
+arming_count = 2           # KTD7 step 2: net count must reach 2 before emitting.
+per_tick_budget = 8        # KTD7 step 5: at most 8 messages per jog per 1 ms tick.
+pending_cap = 512          # KTD7 step 5: pending signed count capped at 512.
+
+# Acceleration bands (KTD7 step 3). Interval is the smoothed time between
+# decoded counts, in microseconds. "rising_us" is the threshold when the
+# interval is shrinking (speeding up, moving to the higher multiplier).
+# "falling_us" is the threshold when the interval is growing back (slowing
+# down, returning to the lower multiplier), 20% longer than rising_us, so the
+# band switch has hysteresis and does not chatter at the edge.
+[[global.jog.acceleration_bands]]
+multiplier = 1
+# The x1 band has no rising/falling edge of its own; it is entered from x2's
+# falling edge below.
+
+[[global.jog.acceleration_bands]]
+multiplier = 2
+rising_us = 2500    # faster than 2500 us/count (i.e. below 2500) enters x2
+falling_us = 3000    # 2500 * 1.2: slower than this returns to x1
+
+[[global.jog.acceleration_bands]]
+multiplier = 4
+rising_us = 1000    # faster than 1000 us/count enters x4
+falling_us = 1200    # 1000 * 1.2: slower than this returns to x2
+
+[global.pot]
+hysteresis_counts = 256     # KTD8: a new value is sent only after a raw change of >= 256.
+rail_clamp_percent = 1.5    # KTD8: bottom/top 1.5% of raw travel clamp to 0 / 127.
+
+[global.button]
+debounce_ms = 20            # KTD9: symmetric 20 ms debounce.
+
+# --- Jogs ------------------------------------------------------------------
+# desk_wheel_bands (R15): deskHPSDR reads the relative CC value in bands. A
+# value of 127 is one step right (+1), 1 is one step left (-1). Every other
+# value is disabled (steps = -1 is deskHPSDR's "disabled" marker in the band
+# editor, not a rotation direction). This firmware only ever emits 1 or 127
+# (R5), so no other band actually fires, but the injection script still needs
+# a complete band table.
+
+[[control]]
+source = "jog_a"
+label = "provisional"  # physical wheel not yet identified; A is a guess (docs/hardware.md open question 7)
+function = "VFO"
+kind = "jog"
+number = 1
+desk_action = "VFO"
+thetis_cmd = "ChangeFreqVfoA"
+desk_wheel_bands = [
+    { value = 1, steps = -1 },
+    { value = 127, steps = 1 },
+]
+
+[[control]]
+source = "jog_b"
+label = "provisional"  # physical wheel not yet identified; B is a guess (docs/hardware.md open question 7)
+function = "RIT"
+kind = "jog"
+number = 2
+desk_action = "RIT"
+thetis_cmd = "RIT_inc"
+desk_wheel_bands = [
+    { value = 1, steps = -1 },
+    { value = 127, steps = 1 },
+]
+
+# --- Pots --------------------------------------------------------------
+# adc_rank_3 (PA5) is not used: pa5_reserved = true (KTD8). adc_rank_2 (PA4)
+# is the one control whose physical identity is confirmed (docs/hardware.md:
+# "master volume"), but assigning "CW WPM" to it is still a guess.
+
+[[control]]
+source = "adc_rank_1"
+label = "provisional"  # physical pot on ADC rank 1 (PA7) not yet identified
+function = "Transmit power"
+kind = "pot"
+number = 3
+desk_action = "TXDRV"
+thetis_cmd = "DriveLevel"
+
+[[control]]
+source = "adc_rank_2"
+label = "provisional"  # ADC rank 2 (PA4) is physically the master-volume knob; using it for CW WPM is a guess
+function = "CW WPM"
+kind = "pot"
+number = 4
+desk_action = "CWKySpd"
+thetis_cmd = "CWSpeed"
+
+[[control]]
+source = "adc_rank_4"
+label = "provisional"  # physical pot on ADC rank 4 (PA1) not yet identified
+function = "AGC gain"
+kind = "pot"
+number = 5
+desk_action = "AGCGain"
+thetis_cmd = "AGCLevel"
+
+# --- Buttons -------------------------------------------------------------
+# All nine buttons provisionally sit on stock button-image bits 0-8, the low
+# byte of the SPI expander word. Bit 22 must never be used: it duplicates
+# PB1 at bit 18 (docs/hardware.md, "Buttons"), and generate.py rejects it
+# outright regardless of number.
+
+[[control]]
+source = "button_bit_0"
+label = "provisional"  # physical button on image bit 0 not yet identified
+function = "Filter width"
+variant = "down"
+kind = "button"
+number = 10
+desk_action = "FL-"
+thetis_cmd = "Rx1FilterNarrower"
+
+[[control]]
+source = "button_bit_1"
+label = "provisional"  # physical button on image bit 1 not yet identified
+function = "Filter width"
+variant = "up"
+kind = "button"
+number = 11
+desk_action = "FL+"
+thetis_cmd = "Rx1FilterWider"
+
+[[control]]
+source = "button_bit_2"
+label = "provisional"  # physical button on image bit 2 not yet identified
+function = "APF"
+kind = "button"
+number = 12
+desk_action = "CW-APF"
+thetis_cmd = "APF_OnOff"
+
+[[control]]
+source = "button_bit_3"
+label = "provisional"  # physical button on image bit 3 not yet identified
+function = "SNB / NB"
+variant = "SNB"
+kind = "button"
+number = 13
+desk_action = "SNB"
+thetis_cmd = "SpectralNoiseBlankerOnOff"
+
+[[control]]
+source = "button_bit_4"
+label = "provisional"  # physical button on image bit 4 not yet identified
+function = "SNB / NB"
+variant = "NB"
+kind = "button"
+number = 14
+desk_action = "NB"
+thetis_cmd = "Rx1NoiseBlanker1OnOff"
+
+[[control]]
+source = "button_bit_5"
+label = "provisional"  # physical button on image bit 5 not yet identified
+function = "NR"
+kind = "button"
+number = 15
+desk_action = "NR"
+thetis_cmd = "NoiseReductionOnOff"
+
+[[control]]
+source = "button_bit_6"
+label = "provisional"  # physical button on image bit 6 not yet identified
+function = "CW Spot"
+kind = "button"
+number = 16
+desk_action = "CW-ZERO"
+thetis_cmd = "ZeroBeatPress"
+
+[[control]]
+source = "button_bit_7"
+label = "provisional"  # physical button on image bit 7 not yet identified
+function = "AGC mode"
+kind = "button"
+number = 17
+desk_action = "AGCT"
+thetis_cmd = "AGCModeUp"
+
+[[control]]
+source = "button_bit_8"
+label = "provisional"  # physical button on image bit 8 not yet identified
+function = "Break-in"
+kind = "button"
+number = 18
+# No desk_action: deskHPSDR has no MIDI action for CW break-in (R19, the
+# upstream issue drafted in U10). This is why deskHPSDR coverage is 11/12.
+thetis_cmd = "CWBreakIn"

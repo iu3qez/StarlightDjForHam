@@ -52,6 +52,41 @@ set(TINYUSB_SOURCES)
 #   ${THIRD_DIR}/tinyusb/src
 set(TINYUSB_INCLUDE_DIRS)
 
+# ---------------------------------------------------------------------------
+# Generated firmware control table (KTD10, U2)
+#
+# profiles.toml is the single description of the layout (KD3, R13). The C
+# header consumed by the firmware is generated from it at build time by
+# tools/profiles/generate.py, run through uv, so the header can never go
+# stale against profiles.toml.
+# ---------------------------------------------------------------------------
+
+find_program(UV_EXECUTABLE NAMES uv)
+if(NOT UV_EXECUTABLE)
+    message(FATAL_ERROR
+        "uv not found on PATH. Install it (https://docs.astral.sh/uv/): the "
+        "target build generates firmware/gen/control_table.h from "
+        "profiles.toml by running tools/profiles/generate.py through uv."
+    )
+endif()
+
+set(GENERATED_HEADER_DIR ${CMAKE_BINARY_DIR}/gen)
+set(GENERATED_CONTROL_TABLE_HEADER ${GENERATED_HEADER_DIR}/control_table.h)
+
+add_custom_command(
+    OUTPUT ${GENERATED_CONTROL_TABLE_HEADER}
+    COMMAND ${UV_EXECUTABLE} run ${CMAKE_SOURCE_DIR}/tools/profiles/generate.py
+            header --out ${GENERATED_CONTROL_TABLE_HEADER}
+    DEPENDS
+        ${CMAKE_SOURCE_DIR}/profiles.toml
+        ${CMAKE_SOURCE_DIR}/tools/profiles/generate.py
+        ${CMAKE_SOURCE_DIR}/docs/functions.md
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    COMMENT "Generating control_table.h from profiles.toml"
+    VERBATIM
+)
+add_custom_target(generate_control_table DEPENDS ${GENERATED_CONTROL_TABLE_HEADER})
+
 add_executable(starlight
     ${FW_SRC_SOURCES}
     ${FW_LIB_SOURCES}
@@ -61,6 +96,8 @@ add_executable(starlight
 )
 
 set_target_properties(starlight PROPERTIES SUFFIX ".elf")
+
+add_dependencies(starlight generate_control_table)
 
 target_compile_definitions(starlight PRIVATE
     STM32F401xC
@@ -74,6 +111,7 @@ target_include_directories(starlight PRIVATE
     ${CMSIS_DEVICE_DIR}/Include
     ${THIRD_DIR}/stm32f4xx-hal-driver/Inc
     ${TINYUSB_INCLUDE_DIRS}
+    ${GENERATED_HEADER_DIR}
 )
 
 target_link_options(starlight PRIVATE
