@@ -1,0 +1,11 @@
+property_version=3.00
+discovered=0
+radio[0].name=TestRadio
+radio[0].frequency=14074000
+mididevice[0].name=NO_MIDI_DEVICE_FOUND
+mididevice[1].name=NO_MIDI_DEVICE_FOUND
+midi[16].entries=1
+midi[16].entry[0].channel=0
+midi[16].entry[0].channel[0].event=NOTE
+midi[16].entry[0].channel[0].type=KEY
+midi[16].entry[0].channel[0].action=SNB
