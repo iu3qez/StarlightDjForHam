@@ -6,6 +6,6 @@ controller function with a control panel for ham radio SDR software.
 Status: early, nothing built yet.
 
 Hardware notes from reverse engineering the stock firmware are in
-[doc/hardware.md](doc/hardware.md).
+[docs/hardware.md](docs/hardware.md).
 
 IU3QEZ

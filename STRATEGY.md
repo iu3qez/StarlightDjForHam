@@ -46,7 +46,7 @@ makes the firmware fit a second console before the Starlight is on the air.
 
 - **VFO latency** - the VFO must not perceptibly lag while tuning. Bench: jog edge to
   command out. In use: operator judgement.
-- **Function coverage** - how many of the functions in `doc/functions.md` are reachable
+- **Function coverage** - how many of the functions in `docs/functions.md` are reachable
   from the console, per profile.
 - **Silence when idle** - binary. Hands off the console, no events emitted. Measured with
   a logger.

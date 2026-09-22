@@ -16,3 +16,6 @@ __pycache__/
 # Editors and tooling
 .claude/
 .DS_Store
+
+# Compound Engineering scratch space
+.context/compound-engineering/
