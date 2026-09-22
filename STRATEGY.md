@@ -1,6 +1,6 @@
 ---
 name: StarlightDjForHam
-last_updated: 2026-09-22
+last_updated: 2026-09-23
 ---
 
 # StarlightDjForHam Strategy
@@ -25,8 +25,9 @@ upstream, and deeper integration such as CAT over USB comes after.
 
 **Primary:** openHPSDR operator with a DJControl Starlight, starting with IU3QEZ. They
 are hiring StarlightDjForHam to put the controls their operating mode needs under their
-hands instead of driving the radio with a mouse, with an SSB profile and a CW profile to
-begin with.
+hands instead of driving the radio with a mouse. The first build is one flat layout
+covering all functions with no profile switching; separate SSB and CW profiles are
+deferred.
 
 ## Boundaries
 

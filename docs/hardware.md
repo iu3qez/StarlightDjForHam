@@ -179,6 +179,15 @@ firmware, because the ANDROMEDA host code assumes 480 counts per revolution.
 Counting chopper slots on a photograph answers the wrong question, since what
 matters is decoded counts after 4x quadrature.
 
+**Note, inferred** from disassembly of `~/starlight/starlight_128k_backup.bin`,
+not measured. The four phase pins (PD2, PC11, PC5, PB10) are configured as
+inputs with no pull, in `GPIO_Init` at `0x08000a28`. `EXTI_Init` at
+`0x080032bc` arms the two phases of each wheel alternately rather than both
+edges of all four lines together, so the stock decoder never counts a single
+dithering phase more than once. This project's firmware does not follow that
+scheme: it uses both edges on all four lines and a software rest rule instead
+(see U5 in `docs/plans/2026-09-22-2235-feat-step1-midi-message-set-plan.md`).
+
 ## Jog touch sensing
 
 No touch IC. The electrodes are bare PCB pads silkscreened `JOG_TOUCH_DA` and
@@ -218,6 +227,24 @@ The SPI1 device on PB3/PB4/PB5 with chip select on PB8 is therefore a 16 bit
 input expander. The init writes `0x0000` then `0x0041` and reads back two 16
 bit words. `0x41` matches the MCP23S17 read opcode, but the part number is
 **unconfirmed** and must be read off the package.
+
+**Correction, inferred** from disassembly of `~/starlight/flash_lo.bin`, not
+measured on hardware. SPI1 runs as master, mode 3 (CPOL high, CPHA second
+edge), 16-bit frames, LSB first, prescaler /16 (2.625 MHz), `CR1 = 0x0B9F`.
+Init is `FUN_080074a0`, called once at `0x080006f0`. The per-poll transfer is
+`FUN_080075f0`, called from the TIM2 update ISR at `0x08004756`, twice per
+1.015 ms tick; `FUN_08007d80` inverts the first received word, which becomes
+the byte 0/1 image above.
+
+`0x41` is not simply a read opcode sent to the expander. The words written to
+MOSI (RAM address `0x20000372`, written at `0x08008072` and `0x080080d4`) are
+output data: the stock poll also sends a 3-phase output mask from the table
+at `0x0800a1e6` (`0xFF00`, `0x00FF`, `0xFF00`). The expander chain therefore
+also drives outputs; what those outputs drive has not been traced.
+
+Risk, unverified until hardware test: if those outputs gate part of the
+button matrix, some buttons may not read correctly with firmware that omits
+the output phase.
 
 ## RGB base lighting
 
