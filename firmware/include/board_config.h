@@ -29,6 +29,14 @@
  * built that way cannot reach DFU from the button: do not flash it. Recovery
  * would need SWD on J_DEBUG or BOOT0 (pin 60, case open).
  *
+ * Finding of 2026-12-05, docs/hardware.md "How Bass/Filter at plug-in reaches
+ * DFU": the stock firmware never reads a button to enter DFU. Its only jump to
+ * the ROM bootloader follows a USB vendor request and a software reset
+ * (RCC_FLAG_SFTRST). Bass/Filter + plug therefore most likely drives BOOT0
+ * (pin 60) directly, which would make DFU recovery independent of this
+ * firmware and this boot check unnecessary. Inferred, not measured: keep the
+ * check and the DO-NOT-FLASH gate until pin 60 has been measured.
+ *
  * To configure after P1, set BASS_FILTER_SOURCE and the matching block below.
  * The values can also be given with -D on the compiler command line.
  * ------------------------------------------------------------------------- */
