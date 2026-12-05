@@ -179,6 +179,15 @@ firmware, because the ANDROMEDA host code assumes 480 counts per revolution.
 Counting chopper slots on a photograph answers the wrong question, since what
 matters is decoded counts after 4x quadrature.
 
+**Note, inferred** from disassembly of `~/starlight/starlight_128k_backup.bin`,
+not measured. The four phase pins (PD2, PC11, PC5, PB10) are configured as
+inputs with no pull, in `GPIO_Init` at `0x08000a28`. `EXTI_Init` at
+`0x080032bc` arms the two phases of each wheel alternately rather than both
+edges of all four lines together, so the stock decoder never counts a single
+dithering phase more than once. This project's firmware does not follow that
+scheme: it uses both edges on all four lines and a software rest rule instead
+(see U5 in `docs/plans/2026-09-22-2235-feat-step1-midi-message-set-plan.md`).
+
 ## Jog touch sensing
 
 No touch IC. The electrodes are bare PCB pads silkscreened `JOG_TOUCH_DA` and
@@ -219,6 +228,24 @@ input expander. The init writes `0x0000` then `0x0041` and reads back two 16
 bit words. `0x41` matches the MCP23S17 read opcode, but the part number is
 **unconfirmed** and must be read off the package.
 
+**Correction, inferred** from disassembly of `~/starlight/flash_lo.bin`, not
+measured on hardware. SPI1 runs as master, mode 3 (CPOL high, CPHA second
+edge), 16-bit frames, LSB first, prescaler /16 (2.625 MHz), `CR1 = 0x0B9F`.
+Init is `FUN_080074a0`, called once at `0x080006f0`. The per-poll transfer is
+`FUN_080075f0`, called from the TIM2 update ISR at `0x08004756`, twice per
+1.015 ms tick; `FUN_08007d80` inverts the first received word, which becomes
+the byte 0/1 image above.
+
+`0x41` is not simply a read opcode sent to the expander. The words written to
+MOSI (RAM address `0x20000372`, written at `0x08008072` and `0x080080d4`) are
+output data: the stock poll also sends a 3-phase output mask from the table
+at `0x0800a1e6` (`0xFF00`, `0x00FF`, `0xFF00`). The expander chain therefore
+also drives outputs; what those outputs drive has not been traced.
+
+Risk, unverified until hardware test: if those outputs gate part of the
+button matrix, some buttons may not read correctly with firmware that omits
+the output phase.
+
 ## RGB base lighting
 
 Two independently driven RGB zones, `LED0` and `LED1`, presumably deck A and
@@ -257,10 +284,44 @@ paddle shorting it to ground will destroy it.
   composite MIDI plus USB audio class.
 - ST ROM DFU bootloader: VID `0483`, PID `DF11`, bootloader version 2.2.
 
-There is **no proprietary bootloader**. The application itself jumps to the ST
-ROM DFU when Bass/Filter is held at plug-in. Any firmware written from scratch
-must reimplement that jump, otherwise recovery needs the case open. A patch of
-the stock image preserves it for free.
+There is **no proprietary bootloader**.
+
+### How Bass/Filter at plug-in reaches DFU
+
+**Verified** from disassembly of `~/starlight/starlight_128k_backup.bin`
+(2026-12-05): the stock application has exactly one path to the ROM DFU, and
+no button is read on it.
+
+1. The ROM vector table address `0x1FFF0000` appears once in the image, as a
+   literal at `0x0800451C`. No `movt #0x1FFF` builds it elsewhere. It is used
+   only by the jump function at `0x08004508`, which loads SP and PC from the
+   ROM vector table.
+2. That function has one caller, in the start-up code:
+   `0x08008448 movs r0,#0x7C; bl 0x080043DC; cbz r0,skip; bl 0x08004508`.
+   `FUN_080043DC` is `RCC_GetFlagStatus()`: it reads `RCC_CSR`
+   (`0x40023874`), and `0x7C` is `RCC_FLAG_SFTRST`, bit 28. The jump happens
+   only after a software reset.
+3. `NVIC_SystemReset()` (`0x05FA0004` written to `0xE000ED0C`) appears once,
+   inlined at `0x08005730`, at the end of a USB control request handler. It
+   resets only on a host-to-device request with `bRequest 0xF2`,
+   `wIndex 0xB128`, `wValue 0`. This is the path the vendor's updater uses.
+
+A plug-in is a power-on reset, which never sets `SFTRSTF`, so the firmware
+cannot be what sends Bass/Filter + plug to DFU.
+
+**Inferred, not measured:** the Bass/Filter button pulls **BOOT0 (pin 60)**
+high, and the ROM bootloader starts before any flash code runs. The button
+also works as an ordinary input while the application runs, so it is
+presumably wired to BOOT0 and to a GPIO or expander input at once, through a
+resistor or diode. Confirm with the case open: pin 60 against GND, console
+powered from USB, should read about 0 V released and about 3.3 V held.
+Following `BASS_FILTER_DA` on the PCB to pin 60 would also settle it.
+
+**Consequence, if confirmed:** DFU recovery does not depend on what is in
+flash. A firmware written from scratch does not need to reimplement any jump,
+and a broken image is still recoverable with Bass/Filter + plug. The earlier
+note here, that the application jumps to DFU when the button is held, was an
+assumption that this disassembly contradicts.
 
 DFU enumerates correctly through a VIA hub, so a dock is fine.
 
@@ -303,7 +364,9 @@ probe.
 
 ### Recovery routes, in order of convenience
 
-1. DFU: hold Bass/Filter while plugging in, then `dfu-util`.
+1. DFU: hold Bass/Filter while plugging in, then `dfu-util`. If the BOOT0
+   inference above holds, this is the same route as 3 with the case closed,
+   and it works whatever is in flash.
 2. SWD through `J_DEBUG`, independent of whatever is in flash.
 3. BOOT0 high at reset, pin 60, case open.
 
@@ -329,6 +392,9 @@ Dropping the audio codec adds the ten codec pins listed above.
 5. Part number of the SPI input expander.
 6. Whether PB11 and PC15 are really unconnected.
 7. Which physical control sits on each ADC rank other than PA4.
+8. Whether Bass/Filter drives BOOT0 (pin 60), and which input carries the
+   same button during normal operation. See "How Bass/Filter at plug-in
+   reaches DFU".
 
 The silkscreen is fully annotated with functional names (`VOL_MASTER`,
 `XFADER`, `BASS_FILTER_DA`, `K1_DA_BTN`, `OPTO_DA`, `JOG_TOUCH_DA` and so on),

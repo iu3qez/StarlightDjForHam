@@ -1,5 +1,6 @@
 # Build output
 build/
+build-*/
 *.o
 *.elf
 *.bin
@@ -19,3 +20,6 @@ __pycache__/
 
 # Compound Engineering scratch space
 .context/compound-engineering/
+
+# clangd index
+.cache/

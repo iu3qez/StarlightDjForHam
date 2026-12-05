@@ -1,0 +1,13 @@
+[project]
+name = "starlightdjforham-tools"
+version = "0.1.0"
+description = "Host tools for the Starlight firmware: profile generator and host mapping files"
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest"]
+
+# No package to build yet. The tools arrive in U2, U8 and U9.
+[tool.uv]
+package = false

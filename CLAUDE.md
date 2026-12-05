@@ -17,15 +17,29 @@ Two boundaries in it are load-bearing and get violated by accident:
 
 ## State of the repository
 
-Documentation only. There is no firmware source, no build system, no tests. Any
-instruction about building, linting or testing would be invented, so there is none here.
-When the first code lands, add the real commands to this file.
+Firmware and host tooling for step 1 (clean MIDI, one flat layout) exist. `firmware/lib/`
+holds the hardware-independent modules (quadrature decode, jog rest rule and
+acceleration, pot filter, debounce, MIDI queue, boot decision, `app.c`); `firmware/src/`
+holds the STM32F401 drivers (boot, clock, USB descriptors, ADC, EXTI jog, SPI1/GPIO
+buttons) and `main.c`. `profiles.toml` is the single layout description; `tools/profiles/generate.py`
+turns it into the firmware control table, the coverage report and the JSON other tools
+consume; `tools/profiles/thetis_m2c.py` and `tools/deskhpsdr_inject.py` produce the host
+mapping files. See `docs/host-setup.md` for how to load those into deskHPSDR and Thetis,
+and the plan at `docs/plans/2026-09-22-2235-feat-step1-midi-message-set-plan.md` for the
+requirements and decisions behind this build.
 
 | Path | Contents |
 |---|---|
 | `STRATEGY.md` | purpose, positioning, users, boundaries, metrics, tracks |
 | `docs/hardware.md` | full LQFP64 pin map, ADC, buttons, LEDs, debug access |
 | `docs/functions.md` | the functions the console must reach, counted by the coverage metric |
+| `docs/host-setup.md` | loading the generated mapping into deskHPSDR and Thetis |
+| `docs/upstream/` | draft issues for third-party projects this build depends on |
+| `profiles.toml` | the layout: which control drives which function, with which MIDI message |
+| `firmware/lib/` | hardware-independent C modules, built for the target and for host tests |
+| `firmware/src/` | STM32F401 drivers and `main.c`, target build only |
+| `tools/profiles/` | the layout generator and the Thetis `.m2c` writer |
+| `tools/deskhpsdr_inject.py` | writes and removes the layout in a deskHPSDR props file |
 
 Compound Engineering artifacts (`solutions/`, `plans/`, `ideation/`) also resolve under
 `docs/`, which is why that directory is plural while the project's own notes live beside
@@ -33,6 +47,59 @@ them. `docs/solutions/` holds documented solutions to past problems (bugs, best
 practices, workflow patterns), organized by category with YAML frontmatter (`module`,
 `tags`, `problem_type`), and is worth searching when implementing or debugging in an area
 it covers.
+
+### Build, test and tool commands
+
+Target build, needs the Arm GNU Toolchain 15.3.rel1 from `brew install --cask
+gcc-arm-embedded` (the Homebrew formula `arm-none-eabi-gcc` has no newlib and does not
+work), and `uv` on PATH (`profiles.toml` is turned into `build/gen/control_table.h` at
+build time):
+
+```bash
+cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=cmake/arm-none-eabi.cmake -G Ninja
+cmake --build build
+```
+
+Override the toolchain location with `-DARM_TOOLCHAIN_DIR=<path>`. Default build type is
+`MinSizeRel` (`-Os`).
+
+**The only flashable image name is `build/starlight.bin`.** `cmake/name_image.cmake`
+names the output after reading `starlight_dfu_check_configured` back out of the built
+ELF: only when `firmware/include/board_config.h` names a real Bass/Filter input (plan P1)
+does that symbol read 1, and the image is written as `starlight.bin`. Otherwise it is
+written as `build/starlight-NO-DFU-DO-NOT-FLASH.bin` and `starlight.bin` is removed, so an
+image with no DFU recovery path never carries the flashable name.
+
+Host tests (firmware logic, Unity, 10 suites):
+
+```bash
+cmake -S . -B build-host -DSTARLIGHT_HOST_TESTS=ON -G Ninja
+cmake --build build-host
+ctest --test-dir build-host
+```
+
+Tool tests (generator, Thetis writer, deskHPSDR injector, 54 tests):
+
+```bash
+uv run --with pytest pytest tools
+```
+
+Generator subcommands, run through `uv`:
+
+```bash
+uv run tools/profiles/generate.py validate   # coverage: Thetis 12/12, deskHPSDR 11/12
+uv run tools/profiles/generate.py header --out <path>
+uv run tools/profiles/generate.py coverage
+uv run tools/profiles/generate.py json [--out <path>]
+```
+
+Host mapping files, also documented end to end in `docs/host-setup.md`:
+
+```bash
+uv run tools/profiles/thetis_m2c.py --out <path>
+uv run tools/deskhpsdr_inject.py --props <path> [--replace] [--dry-run]
+uv run tools/deskhpsdr_inject.py --props <path> --restore
+```
 
 ## The sibling repository
 

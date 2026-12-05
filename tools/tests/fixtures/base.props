@@ -1,0 +1,6 @@
+property_version=3.00
+discovered=0
+radio[0].name=TestRadio
+radio[0].frequency=14074000
+mididevice[0].name=NO_MIDI_DEVICE_FOUND
+mididevice[1].name=NO_MIDI_DEVICE_FOUND
