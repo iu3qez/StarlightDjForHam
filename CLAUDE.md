@@ -61,16 +61,17 @@ cmake --build build
 ```
 
 Override the toolchain location with `-DARM_TOOLCHAIN_DIR=<path>`. Default build type is
-`MinSizeRel` (`-Os`).
+`MinSizeRel` (`-Os`). A cask upgrade changes the path (`15.3.rel2` as of 2026-12-06):
+`ls /Applications/ArmGNUToolchain/` and pass `<dir>/arm-none-eabi/bin`.
 
-**The only flashable image name is `build/starlight.bin`.** `cmake/name_image.cmake`
-names the output after reading `starlight_dfu_check_configured` back out of the built
-ELF: only when `firmware/include/board_config.h` names a real Bass/Filter input (plan P1)
-does that symbol read 1, and the image is written as `starlight.bin`. Otherwise it is
-written as `build/starlight-NO-DFU-DO-NOT-FLASH.bin` and `starlight.bin` is removed, so an
-image with no DFU recovery path never carries the flashable name.
+A new worktree or clone has empty submodules: run `git submodule update --init` before
+either build. `git archive` also omits them.
 
-Host tests (firmware logic, Unity, 10 suites):
+The flash image is `build/starlight.bin`. The firmware has no DFU code: Bass/Filter +
+plug reaches the ROM bootloader through BOOT0 in hardware (verified 2026-12-06), so every
+image is recoverable.
+
+Host tests (firmware logic, Unity, 9 suites):
 
 ```bash
 cmake -S . -B build-host -DSTARLIGHT_HOST_TESTS=ON -G Ninja
@@ -78,7 +79,7 @@ cmake --build build-host
 ctest --test-dir build-host
 ```
 
-Tool tests (generator, Thetis writer, deskHPSDR injector, 54 tests):
+Tool tests (generator, Thetis writer, deskHPSDR injector, 60 tests):
 
 ```bash
 uv run --with pytest pytest tools
@@ -135,12 +136,13 @@ Enter DFU by holding **Bass/Filter while plugging the console in**. Confirm with
 dfu-util -a 0 -s 0x08000000:0x20000 -U dump.bin
 ```
 
-Capture MIDI. The virtualenv is not tracked anywhere and has to be recreated:
+Capture MIDI. `tools/midilog.py` declares `python-rtmidi` as PEP 723 inline metadata, so
+`uv run` installs it on first use and no virtualenv is needed. The port name is
+`StarlightDjForHam` with the custom firmware and `DJControl` with the stock one:
 
 ```bash
-python3 -m venv midienv && ./midienv/bin/pip install python-rtmidi
-./midienv/bin/python tools/midilog.py DJControl 30 > capture.log
-./midienv/bin/python tools/bursts.py capture.log
+uv run tools/midilog.py StarlightDjForHam 30 > capture.log
+uv run tools/bursts.py capture.log
 ```
 
 There is no command-line MIDI tool installed on this Mac. `aseqdump` is Linux only, and
@@ -158,6 +160,20 @@ for its confirmation prompt, so run its steps individually rather than invoking 
 The known-good image is `~/starlight/starlight_128k_backup.bin`. After any flash, confirm
 Bass/Filter plus plug still reaches DFU, because that is the only recovery path that does
 not require opening the case.
+Bass/Filter + plug drives BOOT0 (pin 60) in hardware, so recovery does not depend on
+what is in flash. Verified 2026-12-06 with a firmware that has no DFU code; the pin 60
+voltage is not measured. See `docs/hardware.md`, "How Bass/Filter at plug-in reaches DFU".
+
+Custom firmware sequence, console in DFU:
+
+```bash
+dfu-util -a 0 -s 0x08000000:0x20000 -U readback_pre_<date>.bin   # backup, cmp vs expected
+dfu-util -a 0 -s 0x08000000 -D build/starlight.bin               # no :leave, stays in DFU
+dfu-util -a 0 -s 0x08000000:<image size> -U readback_<date>.bin  # cmp vs build/starlight.bin
+```
+
+After replug the custom firmware enumerates as `1209:0001`, `StarlightDjForHam`:
+`ioreg -p IOUSB -w0 -l | grep StarlightDjForHam`.
 
 ## Documentation conventions
 

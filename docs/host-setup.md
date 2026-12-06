@@ -9,10 +9,9 @@ need `uv` on PATH.
 
 ## Before you flash
 
-The console only becomes a flashable image once `firmware/include/board_config.h`
-names the Bass/Filter input (plan P1). Until then the build writes
-`build/starlight-NO-DFU-DO-NOT-FLASH.bin`, not `build/starlight.bin`. Read
-CLAUDE.md "Flashing rule" before any `dfu-util` write: verify the original
+The build writes `build/starlight.bin`. Bass/Filter plus plug reaches DFU in
+hardware whatever is in flash (`docs/hardware.md`), so the firmware carries no
+DFU code. Read CLAUDE.md "Flashing rule" before any `dfu-util` write: verify the original
 bytes and confirm with the user first, then read back and `cmp` after
 flashing, then confirm Bass/Filter plus plug still reaches DFU.
 

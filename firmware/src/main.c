@@ -8,7 +8,6 @@
 
 #include "adc.h"
 #include "app.h"
-#include "boot.h"
 #include "buttons.h"
 #include "clock.h"
 #include "jog_exti.h"
@@ -63,14 +62,10 @@ static void idle_pins_init(void)
 
 int main(void)
 {
-    /* 1. Bass/Filter check from reset state, on the 16 MHz HSI (KTD4, KD11).
-     *    Does not return when the button is held: the ROM DFU bootloader runs. */
-    boot_check_dfu();
-
-    /* 2. 84 MHz from the HSE, TIM5 at 1 MHz, SysTick at 1 ms (KTD14). */
+    /* 1. 84 MHz from the HSE, TIM5 at 1 MHz, SysTick at 1 ms (KTD14). */
     const bool clock_ok = clock_init();
 
-    /* 3. Idle pin states (KTD13), on either clock. */
+    /* 2. Idle pin states (KTD13), on either clock. */
     idle_pins_init();
 
     if (!clock_ok) {
@@ -78,19 +73,19 @@ int main(void)
          * switch timed out): the core is on the HSI, TIM5 and SysTick are not
          * running and OTG_FS has no 48 MHz clock, so nothing below can work
          * (adc_init() also waits on TIM5). Stay here with the LEDs dark. A
-         * replug with Bass/Filter held still reaches DFU, because the boot
-         * check above runs before the clock init. */
+         * replug with Bass/Filter held still reaches DFU, because that path
+         * is BOOT0 in hardware and runs no code from flash. */
         for (;;) {
         }
     }
 
-    /* 4. USB MIDI device (U4). The queue starts inactive and opens at mount. */
+    /* 3. USB MIDI device (U4). The queue starts inactive and opens at mount. */
     midi_queue_config_t queue_cfg;
     app_queue_config(&queue_cfg);
     (void)usb_init(&queue_cfg);
     (void)app_init(&app, usb_midi_queue());
 
-    /* 5. Inputs: ADC1 + DMA2 (U6), jog EXTI (U5), SPI1 expander and GPIO (U7).
+    /* 4. Inputs: ADC1 + DMA2 (U6), jog EXTI (U5), SPI1 expander and GPIO (U7).
      *    Each sets its NVIC priority, checked above. */
     adc_init();
     jog_exti_init();
