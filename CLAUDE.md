@@ -67,14 +67,11 @@ Override the toolchain location with `-DARM_TOOLCHAIN_DIR=<path>`. Default build
 A new worktree or clone has empty submodules: run `git submodule update --init` before
 either build. `git archive` also omits them.
 
-**The only flashable image name is `build/starlight.bin`.** `cmake/name_image.cmake`
-names the output after reading `starlight_dfu_check_configured` back out of the built
-ELF: only when `firmware/include/board_config.h` names a real Bass/Filter input (plan P1)
-does that symbol read 1, and the image is written as `starlight.bin`. Otherwise it is
-written as `build/starlight-NO-DFU-DO-NOT-FLASH.bin` and `starlight.bin` is removed, so an
-image with no DFU recovery path never carries the flashable name.
+The flash image is `build/starlight.bin`. The firmware has no DFU code: Bass/Filter +
+plug reaches the ROM bootloader through BOOT0 in hardware (verified 2026-12-06), so every
+image is recoverable.
 
-Host tests (firmware logic, Unity, 10 suites):
+Host tests (firmware logic, Unity, 9 suites):
 
 ```bash
 cmake -S . -B build-host -DSTARLIGHT_HOST_TESTS=ON -G Ninja
@@ -163,16 +160,16 @@ for its confirmation prompt, so run its steps individually rather than invoking 
 The known-good image is `~/starlight/starlight_128k_backup.bin`. After any flash, confirm
 Bass/Filter plus plug still reaches DFU, because that is the only recovery path that does
 not require opening the case.
-The stock firmware has no button-driven DFU jump: Bass/Filter + plug most likely drives
-BOOT0 (pin 60), so recovery does not depend on what is in flash. Inferred, not measured;
-see `docs/hardware.md`, "How Bass/Filter at plug-in reaches DFU".
+Bass/Filter + plug drives BOOT0 (pin 60) in hardware, so recovery does not depend on
+what is in flash. Verified 2026-12-06 with a firmware that has no DFU code; the pin 60
+voltage is not measured. See `docs/hardware.md`, "How Bass/Filter at plug-in reaches DFU".
 
 Custom firmware sequence, console in DFU:
 
 ```bash
 dfu-util -a 0 -s 0x08000000:0x20000 -U readback_pre_<date>.bin   # backup, cmp vs expected
-dfu-util -a 0 -s 0x08000000 -D <image>.bin                       # no :leave, stays in DFU
-dfu-util -a 0 -s 0x08000000:<image size> -U readback_<date>.bin  # cmp vs <image>.bin
+dfu-util -a 0 -s 0x08000000 -D build/starlight.bin               # no :leave, stays in DFU
+dfu-util -a 0 -s 0x08000000:<image size> -U readback_<date>.bin  # cmp vs build/starlight.bin
 ```
 
 After replug the custom firmware enumerates as `1209:0001`, `StarlightDjForHam`:

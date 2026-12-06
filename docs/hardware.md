@@ -309,19 +309,23 @@ no button is read on it.
 A plug-in is a power-on reset, which never sets `SFTRSTF`, so the firmware
 cannot be what sends Bass/Filter + plug to DFU.
 
-**Inferred, not measured:** the Bass/Filter button pulls **BOOT0 (pin 60)**
-high, and the ROM bootloader starts before any flash code runs. The button
-also works as an ordinary input while the application runs, so it is
-presumably wired to BOOT0 and to a GPIO or expander input at once, through a
-resistor or diode. Confirm with the case open: pin 60 against GND, console
-powered from USB, should read about 0 V released and about 3.3 V held.
-Following `BASS_FILTER_DA` on the PCB to pin 60 would also settle it.
+**Verified by test, 2026-12-06:** with the step-1 firmware in flash, which
+contains no DFU code and reads no button at reset, Bass/Filter + plug
+enumerated as `0483:df11`. DFU entry therefore does not depend on what is in
+flash. On the STM32F401 the only way to boot system memory from a power-on
+reset is BOOT0 = 1 with BOOT1 (PB2) = 0, and the F4 has no empty-flash boot
+check, so Bass/Filter must pull **BOOT0 (pin 60)** high.
 
-**Consequence, if confirmed:** DFU recovery does not depend on what is in
-flash. A firmware written from scratch does not need to reimplement any jump,
-and a broken image is still recoverable with Bass/Filter + plug. The earlier
-note here, that the application jumps to DFU when the button is held, was an
-assumption that this disassembly contradicts.
+**Not measured:** the voltage on pin 60, and how the button reaches it. The
+button also works as an ordinary input while the application runs, so it is
+presumably wired to BOOT0 and to a GPIO or expander input at once, through a
+resistor or diode. With the case open: pin 60 against GND, console powered
+from USB, should read about 0 V released and about 3.3 V held.
+
+**Consequence:** a firmware written from scratch needs no DFU jump, and a
+broken image is recoverable with Bass/Filter + plug. The earlier note here,
+that the application jumps to DFU when the button is held, was an assumption
+that this disassembly and test contradict.
 
 DFU enumerates correctly through a VIA hub, so a dock is fine.
 
@@ -364,9 +368,9 @@ probe.
 
 ### Recovery routes, in order of convenience
 
-1. DFU: hold Bass/Filter while plugging in, then `dfu-util`. If the BOOT0
-   inference above holds, this is the same route as 3 with the case closed,
-   and it works whatever is in flash.
+1. DFU: hold Bass/Filter while plugging in, then `dfu-util`. This is the same
+   route as 3 with the case closed, and it works whatever is in flash
+   (verified 2026-12-06).
 2. SWD through `J_DEBUG`, independent of whatever is in flash.
 3. BOOT0 high at reset, pin 60, case open.
 
@@ -392,9 +396,9 @@ Dropping the audio codec adds the ten codec pins listed above.
 5. Part number of the SPI input expander.
 6. Whether PB11 and PC15 are really unconnected.
 7. Which physical control sits on each ADC rank other than PA4.
-8. Whether Bass/Filter drives BOOT0 (pin 60), and which input carries the
-   same button during normal operation. See "How Bass/Filter at plug-in
-   reaches DFU".
+8. How Bass/Filter is wired to BOOT0 (pin 60), which the 2026-12-06 test
+   implies but did not measure, and which input carries the same button
+   during normal operation. See "How Bass/Filter at plug-in reaches DFU".
 
 The silkscreen is fully annotated with functional names (`VOL_MASTER`,
 `XFADER`, `BASS_FILTER_DA`, `K1_DA_BTN`, `OPTO_DA`, `JOG_TOUCH_DA` and so on),
