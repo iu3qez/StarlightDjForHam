@@ -43,6 +43,8 @@ requirements and decisions behind this build.
 | `firmware/src/` | STM32F401 drivers and `main.c`, target build only |
 | `tools/profiles/` | the layout generator and the Thetis `.m2c` writer |
 | `tools/deskhpsdr_inject.py` | writes and removes the layout in a deskHPSDR props file |
+| `tools/button_id.py` | asks for one control at a time and records the MIDI it sends |
+| `tools/profiles/identify/` | layout that maps every free source, for identifying controls |
 
 Compound Engineering artifacts (`solutions/`, `plans/`, `ideation/`) also resolve under
 `docs/`, which is why that directory is plural while the project's own notes live beside
@@ -82,7 +84,7 @@ cmake --build build-host
 ctest --test-dir build-host
 ```
 
-Tool tests (generator, Thetis writer, deskHPSDR injector, 70 tests):
+Tool tests (generator, Thetis writer, deskHPSDR injector, button_id, 75 tests):
 
 ```bash
 uv run --with pytest pytest tools
@@ -103,6 +105,16 @@ Host mapping files, also documented end to end in `docs/host-setup.md`:
 uv run tools/profiles/thetis_m2c.py --out <path>
 uv run tools/deskhpsdr_inject.py --props <path> [--replace] [--dry-run]
 uv run tools/deskhpsdr_inject.py --props <path> --restore
+```
+
+Identifying controls: build the identify layout into its own build directory, flash it,
+run the script, then flash the operating image back.
+
+```bash
+cmake -S . -B build-identify -DCMAKE_TOOLCHAIN_FILE=cmake/arm-none-eabi.cmake -G Ninja \
+  -DSTARLIGHT_PROFILE=$PWD/tools/profiles/identify/profiles_identify.toml \
+  -DSTARLIGHT_FUNCTIONS=$PWD/tools/profiles/identify/functions_identify.md
+uv run tools/button_id.py --out <path>.jsonl
 ```
 
 ## The sibling repository

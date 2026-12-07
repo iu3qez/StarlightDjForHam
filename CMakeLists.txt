@@ -41,14 +41,23 @@ endif()
 set(GENERATED_HEADER_DIR ${CMAKE_BINARY_DIR}/gen)
 set(GENERATED_CONTROL_TABLE_HEADER ${GENERATED_HEADER_DIR}/control_table.h)
 
+# The layout and function list the header is generated from. The defaults are
+# the operating layout. tools/profiles/identify/ holds a layout that gives every
+# button bit and free ADC rank its own number, for identifying the controls.
+set(STARLIGHT_PROFILE ${CMAKE_SOURCE_DIR}/profiles.toml CACHE FILEPATH
+    "layout file the control table is generated from")
+set(STARLIGHT_FUNCTIONS ${CMAKE_SOURCE_DIR}/docs/functions.md CACHE FILEPATH
+    "function list the layout's coverage is checked against")
+
 add_custom_command(
     OUTPUT ${GENERATED_CONTROL_TABLE_HEADER}
     COMMAND ${UV_EXECUTABLE} run ${CMAKE_SOURCE_DIR}/tools/profiles/generate.py
-            header --out ${GENERATED_CONTROL_TABLE_HEADER}
+            header --profile ${STARLIGHT_PROFILE} --functions ${STARLIGHT_FUNCTIONS}
+            --out ${GENERATED_CONTROL_TABLE_HEADER}
     DEPENDS
-        ${CMAKE_SOURCE_DIR}/profiles.toml
+        ${STARLIGHT_PROFILE}
         ${CMAKE_SOURCE_DIR}/tools/profiles/generate.py
-        ${CMAKE_SOURCE_DIR}/docs/functions.md
+        ${STARLIGHT_FUNCTIONS}
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
     COMMENT "Generating control_table.h from profiles.toml"
     VERBATIM

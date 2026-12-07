@@ -55,6 +55,13 @@ Read `STRATEGY.md` first, then `CLAUDE.md` for build, test and flash commands, t
 - First AE2 attempt: sector 3 held one record, hue 389 at level 255 (yellow-green). The
   console showed exactly that record after the replug, so store and load were correct and
   the knob had not reached red at the press.
+- Control map, every control identified (`docs/hardware.md`, "Control map"): 23 buttons on
+  image bits 0-21 and 23 (SHIFT is bit 23, PC2; the Bass/Filter button is bit 19, PC13),
+  ADC ranks 1-9, jog A left, jog B right. Method: the identify build
+  (`tools/profiles/identify/`) flashed, `tools/button_id.py` run over every control,
+  then `cfw_night_6dcbb35.bin` flashed back. Every flash had a matching pre-flash backup and
+  read-back (`~/starlight/readback_pre_identify_20261207_182135.bin`,
+  `readback_pre_restore_20261207_183329.bin`). The console runs `6dcbb35` again.
 
 ## Next actions
 
@@ -65,8 +72,9 @@ Read `STRATEGY.md` first, then `CLAUDE.md` for build, test and flash commands, t
    shared by editing other files. The rail band arithmetic (`pot_filter.c` and `light.c`),
    the expander bus-fault check (`debounce.h` and `light_boot.c`), and GPIO bit setting
    (`buttons.c` and `led_pwm.c`).
-3. **Match the physical buttons to image bits 0-8.** All nine are still provisional in
-   `profiles.toml`. The press order from 2026-12-06 is in `~/starlight/HANDOFF.md`.
+3. **Revise the layout against the control map.** The nine buttons sit on the left deck
+   plus right pad 4, and CW WPM sits on the master volume knob: both were placeholders.
+   `docs/hardware.md` now names every control, so the functions can go where they belong.
 4. **Lighting later stages** per `STRATEGY.md`: radio or console state on the LEDs, then the
    button LEDs once `~/starlight` has traced the expander output bits.
 

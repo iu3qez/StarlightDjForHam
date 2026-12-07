@@ -1,12 +1,10 @@
 # Layout description for the StarlightDjForHam step 1 firmware (KD3, R13).
 #
-# One flat layout, no profile switching. Every physical assignment marked
-# label = "provisional" is a guess: docs/hardware.md open question 7 records
-# that which physical pot or button sits on which ADC rank or button-image
-# bit is only partly known (PA4 / rank 2 is the one confirmed exception, and
-# even there only the physical identity is known, not that it should carry
-# this build's "CW WPM" function). jog A = VFO and jog B = RIT are guesses
-# too: nothing ties either wheel to a specific host function yet.
+# One flat layout, no profile switching. Every "label" names the physical
+# control on that source, verified on 2026-12-07 with the identify build
+# (tools/profiles/identify/, docs/hardware.md "Control map"). The functions
+# assigned to them are this build's choice, not a final layout: jog A = VFO,
+# jog B = RIT, and the master volume knob carrying CW WPM are all choices.
 #
 # Sources for desk_action and thetis_cmd: deskHPSDR commit 5d36ec1
 # (src/actions.c, ActionTable, column 3) and Thetis commit 852bf0e
@@ -78,7 +76,7 @@ level_source = "adc_rank_9"  # right Bass/Filter knob: fully down is off
 
 [[control]]
 source = "jog_a"
-label = "provisional"  # physical wheel not yet identified; A is a guess (docs/hardware.md open question 7)
+label = "left jog wheel"  # verified 2026-12-07 (docs/hardware.md, "Control map")
 function = "VFO"
 kind = "jog"
 number = 1
@@ -91,7 +89,7 @@ desk_wheel_bands = [
 
 [[control]]
 source = "jog_b"
-label = "provisional"  # physical wheel not yet identified; B is a guess (docs/hardware.md open question 7)
+label = "right jog wheel"  # verified 2026-12-07 (docs/hardware.md, "Control map")
 function = "RIT"
 kind = "jog"
 number = 2
@@ -109,7 +107,7 @@ desk_wheel_bands = [
 
 [[control]]
 source = "adc_rank_1"
-label = "provisional"  # physical pot on ADC rank 1 (PA7) not yet identified
+label = "crossfader (PA7)"  # verified 2026-12-07 (docs/hardware.md, "Control map")
 function = "Transmit power"
 kind = "pot"
 number = 3
@@ -118,7 +116,7 @@ thetis_cmd = "DriveLevel"
 
 [[control]]
 source = "adc_rank_2"
-label = "provisional"  # ADC rank 2 (PA4) is physically the master-volume knob; using it for CW WPM is a guess
+label = "master volume knob (PA4)"  # verified 2026-12-07 (docs/hardware.md, "Control map")
 function = "CW WPM"
 kind = "pot"
 number = 4
@@ -127,7 +125,7 @@ thetis_cmd = "CWSpeed"
 
 [[control]]
 source = "adc_rank_4"
-label = "provisional"  # physical pot on ADC rank 4 (PA1) not yet identified
+label = "left volume (PA1)"  # verified 2026-12-07 (docs/hardware.md, "Control map")
 function = "AGC gain"
 kind = "pot"
 number = 5
@@ -135,14 +133,14 @@ desk_action = "AGCGain"
 thetis_cmd = "AGCLevel"
 
 # --- Buttons -------------------------------------------------------------
-# All nine buttons provisionally sit on stock button-image bits 0-8, the low
-# byte of the SPI expander word. Bit 22 must never be used: it duplicates
+# The nine buttons sit on button-image bits 0-8, the low byte of the SPI
+# expander word: the left deck buttons plus right pad 4. Bit 22 must never be used: it duplicates
 # PB1 at bit 18 (docs/hardware.md, "Buttons"), and generate.py rejects it
 # outright regardless of number.
 
 [[control]]
 source = "button_bit_0"
-label = "provisional"  # physical button on image bit 0 not yet identified
+label = "left play/pause"  # verified 2026-12-07 (docs/hardware.md, "Control map")
 function = "Filter width"
 variant = "down"
 kind = "button"
@@ -152,7 +150,7 @@ thetis_cmd = "Rx1FilterNarrower"
 
 [[control]]
 source = "button_bit_1"
-label = "provisional"  # physical button on image bit 1 not yet identified
+label = "left pad 2"  # verified 2026-12-07 (docs/hardware.md, "Control map")
 function = "Filter width"
 variant = "up"
 kind = "button"
@@ -162,7 +160,7 @@ thetis_cmd = "Rx1FilterWider"
 
 [[control]]
 source = "button_bit_2"
-label = "provisional"  # physical button on image bit 2 not yet identified
+label = "left pad 1"  # verified 2026-12-07 (docs/hardware.md, "Control map")
 function = "APF"
 kind = "button"
 number = 12
@@ -171,7 +169,7 @@ thetis_cmd = "APF_OnOff"
 
 [[control]]
 source = "button_bit_3"
-label = "provisional"  # physical button on image bit 3 not yet identified
+label = "left loop"  # verified 2026-12-07 (docs/hardware.md, "Control map")
 function = "SNB / NB"
 variant = "SNB"
 kind = "button"
@@ -181,7 +179,7 @@ thetis_cmd = "SpectralNoiseBlankerOnOff"
 
 [[control]]
 source = "button_bit_4"
-label = "provisional"  # physical button on image bit 4 not yet identified
+label = "left cue"  # verified 2026-12-07 (docs/hardware.md, "Control map")
 function = "SNB / NB"
 variant = "NB"
 kind = "button"
@@ -191,7 +189,7 @@ thetis_cmd = "Rx1NoiseBlanker1OnOff"
 
 [[control]]
 source = "button_bit_5"
-label = "provisional"  # physical button on image bit 5 not yet identified
+label = "left sync"  # verified 2026-12-07 (docs/hardware.md, "Control map")
 function = "NR"
 kind = "button"
 number = 15
@@ -200,7 +198,7 @@ thetis_cmd = "NoiseReductionOnOff"
 
 [[control]]
 source = "button_bit_6"
-label = "provisional"  # physical button on image bit 6 not yet identified
+label = "left pad 3"  # verified 2026-12-07 (docs/hardware.md, "Control map")
 function = "CW Spot"
 kind = "button"
 number = 16
@@ -209,7 +207,7 @@ thetis_cmd = "ZeroBeatPress"
 
 [[control]]
 source = "button_bit_7"
-label = "provisional"  # physical button on image bit 7 not yet identified
+label = "left pad 4"  # verified 2026-12-07 (docs/hardware.md, "Control map")
 function = "AGC mode"
 kind = "button"
 number = 17
@@ -218,7 +216,7 @@ thetis_cmd = "AGCModeUp"
 
 [[control]]
 source = "button_bit_8"
-label = "provisional"  # physical button on image bit 8 not yet identified
+label = "right pad 4"  # verified 2026-12-07 (docs/hardware.md, "Control map")
 function = "Break-in"
 kind = "button"
 number = 18

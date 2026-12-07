@@ -56,13 +56,13 @@ interrupt and a 1.015 ms software tick used for debounce and LED animation.
 | Pin | Stock configuration | Role |
 |---|---|---|
 | PA0 | analog | ADC1_IN0, scan rank 8, left Bass/Filter knob (verified 2026-12-07) |
-| PA1 | analog | ADC1_IN1, rank 4 |
+| PA1 | analog | ADC1_IN1, rank 4, left volume (verified 2026-12-07) |
 | PA2 | analog | ADC1_IN2, rank 9, right Bass/Filter knob (verified 2026-12-07) |
-| PA3 | analog | ADC1_IN3, rank 5 |
-| PA4 | analog | ADC1_IN4, rank 2, master volume knob |
-| PA5 | analog | ADC1_IN5, rank 3 |
-| PA6 | analog | ADC1_IN6, rank 6 |
-| PA7 | analog | ADC1_IN7, rank 1 |
+| PA3 | analog | ADC1_IN3, rank 5, right volume (verified 2026-12-07) |
+| PA4 | analog | ADC1_IN4, rank 2, master volume knob (verified 2026-12-07) |
+| PA5 | analog | ADC1_IN5, rank 3, headphone volume knob (verified 2026-12-07) |
+| PA6 | analog | ADC1_IN6, rank 6, left tempo (verified 2026-12-07) |
+| PA7 | analog | ADC1_IN7, rank 1, crossfader (verified 2026-12-07) |
 | PA8 | AF1, push-pull, pull-up, 25 MHz | TIM1_CH1, LED0 green |
 | PA9 | AF1 | TIM1_CH2, LED0 red |
 | PA10 | AF1 | TIM1_CH3, LED0 blue |
@@ -71,8 +71,8 @@ interrupt and a 1.015 ms software tick used for debounce and LED animation.
 | PA13 | never configured | SWDIO, keeps its reset alternate function |
 | PA14 | never configured | SWCLK, keeps its reset alternate function |
 | PA15 | AF6 | I2S3_WS, audio codec |
-| PB0 | input, pull-up | button, active low |
-| PB1 | input, pull-up | button, active low |
+| PB0 | input, pull-up | button, active low, right hot cue (image bit 20) |
+| PB1 | input, pull-up | button, active low, right vinyl (image bits 18 and 22) |
 | PB2 | output, driven low | codec control (also BOOT1) |
 | PB3 | AF5 | SPI1_SCK |
 | PB4 | AF5 | SPI1_MISO |
@@ -87,11 +87,11 @@ interrupt and a 1.015 ms software tick used for debounce and LED animation.
 | PB13 | AF5 | I2S2_CK, codec |
 | PB14 | input, no pull | jog B touch sense input |
 | PB15 | AF5 | I2S2_SD, codec |
-| PC0 | input, pull-up | button, active low |
-| PC1 | input, pull-up | button, active low |
-| PC2 | input, pull-up | button, active low |
-| PC3 | input, pull-up | button, active low |
-| PC4 | analog | ADC1_IN14, rank 7 |
+| PC0 | input, pull-up | button, active low, left headphone cue (image bit 17) |
+| PC1 | input, pull-up | button, active low, left hot cue (image bit 16) |
+| PC2 | input, pull-up | button, active low, left vinyl / SHIFT (image bit 23) |
+| PC3 | input, pull-up | button, active low, right headphone cue (image bit 21) |
+| PC4 | analog | ADC1_IN14, rank 7, right tempo (verified 2026-12-07) |
 | PC5 | EXTI5 | jog B phase |
 | PC6 | AF5, 25 MHz | I2S2_MCK, codec |
 | PC7 | AF2, push-pull, pull-up | TIM3_CH2, LED1 green |
@@ -100,7 +100,7 @@ interrupt and a 1.015 ms software tick used for debounce and LED animation.
 | PC10 | AF6 | I2S3_CK, codec |
 | PC11 | EXTI11 | jog A phase |
 | PC12 | AF6 | I2S3_SD, codec |
-| PC13 | input, **no pull** | button, active **high**, external pull fitted |
+| PC13 | input, **no pull** | button, active **high**, external pull fitted, Bass/Filter button (image bit 19) |
 | PC14 | output | jog touch drive line (also OSC32_IN) |
 | PC15 | **never configured** | **free** (OSC32_OUT) |
 | PD2 | EXTI2 | jog A phase |
@@ -248,7 +248,48 @@ also drives outputs; what those outputs drive has not been traced.
 
 Risk, unverified until hardware test: if those outputs gate part of the
 button matrix, some buttons may not read correctly with firmware that omits
-the output phase.
+the output phase. **Closed 2026-12-07:** with the StarlightDjForHam firmware
+all 16 expander bits read one distinct button each (see "Control map").
+
+## Control map
+
+**Verified 2026-12-07** on this console with the identify build
+(`tools/profiles/identify/`), which gives every free source its own MIDI
+number, and `tools/button_id.py`. Names are the operator's. Captures:
+`~/starlight/captures/button_id_identify_20261207.jsonl` and
+`identify_shift_20261207.log`.
+
+| Image bit | Source | Control | Image bit | Source | Control |
+|---|---|---|---|---|---|
+| 0 | expander | left play/pause | 12 | expander | right pad 3 |
+| 1 | expander | left pad 2 | 13 | expander | right sync |
+| 2 | expander | left pad 1 | 14 | expander | right cue |
+| 3 | expander | left loop | 15 | expander | right play/pause |
+| 4 | expander | left cue | 16 | PC1 | left hot cue |
+| 5 | expander | left sync | 17 | PC0 | left headphone cue |
+| 6 | expander | left pad 3 | 18 | PB1 | right vinyl |
+| 7 | expander | left pad 4 | 19 | PC13 | Bass/Filter button |
+| 8 | expander | right pad 4 | 20 | PB0 | right hot cue |
+| 9 | expander | right loop | 21 | PC3 | right headphone cue |
+| 10 | expander | right pad 2 | 22 | PB1 | copy of bit 18 |
+| 11 | expander | right pad 1 | 23 | PC2 | left vinyl / SHIFT |
+
+| ADC rank | Pin | Control |
+|---|---|---|
+| 1 | PA7 | crossfader |
+| 2 | PA4 | master volume knob |
+| 3 | PA5 | headphone volume knob |
+| 4 | PA1 | left volume |
+| 5 | PA3 | right volume |
+| 6 | PA6 | left tempo |
+| 7 | PC4 | right tempo |
+| 8 | PA0 | left Bass/Filter knob |
+| 9 | PA2 | right Bass/Filter knob |
+
+Jog A (CC 1 in the identify build) is the left wheel, jog B the right one.
+Each of the 23 buttons gave one note-on and one note-off per press. Ranks 8
+and 9 were verified earlier the same day through the night light, which
+reads them; the identify build cannot map them.
 
 ## RGB base lighting
 
@@ -405,10 +446,12 @@ Dropping the audio codec adds the ten codec pins listed above.
 4. `J_DEBUG` pad count and pinout.
 5. Part number of the SPI input expander.
 6. Whether PB11 and PC15 are really unconnected.
-7. Which physical control sits on each ADC rank other than PA4.
+7. ~~Which physical control sits on each ADC rank.~~ Closed 2026-12-07, see
+   "Control map".
 8. How Bass/Filter is wired to BOOT0 (pin 60), which the 2026-12-06 test
-   implies but did not measure, and which input carries the same button
-   during normal operation. See "How Bass/Filter at plug-in reaches DFU".
+   implies but did not measure. During normal operation the same button
+   reads on PC13 (image bit 19, verified 2026-12-07); the pin 60 wiring is
+   still not measured. See "How Bass/Filter at plug-in reaches DFU".
 
 The silkscreen is fully annotated with functional names (`VOL_MASTER`,
 `XFADER`, `BASS_FILTER_DA`, `K1_DA_BTN`, `OPTO_DA`, `JOG_TOUCH_DA` and so on),

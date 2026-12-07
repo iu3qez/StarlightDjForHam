@@ -1,0 +1,287 @@
+# Identify layout: every free source gets its own number, so each physical
+# control can be matched to a button image bit or ADC rank with
+# tools/button_id.py. Not an operating layout. Build it with
+#   -DSTARLIGHT_PROFILE=tools/profiles/identify/profiles_identify.toml
+#   -DSTARLIGHT_FUNCTIONS=tools/profiles/identify/functions_identify.md
+#
+# Numbering: jogs CC 1-2, ADC rank n -> CC 20+n (ranks 1-7; 8 and 9 are the
+# night light knobs and cannot carry a row), button bit n -> note 64+n
+# (bits 0-21 and 23; bit 22 duplicates PB1 at bit 18 and is rejected).
+# The global section is copied from profiles.toml.
+
+[global]
+device_name = "StarlightDjForHam"
+usb_vid = 0x1209
+usb_pid = 0x0001
+channel = 1
+pa5_reserved = false  # identify build: rank 3 / PA5 is mapped too, to find its control.
+
+[global.jog]
+smoothing_counts = 4       # KTD7 step 3: interval smoothed over the last 4 counts.
+rest_timeout_ms = 50       # KTD7 step 2: 50 ms with no count while moving -> rest.
+arming_count = 2           # KTD7 step 2: net count must reach 2 before emitting.
+per_tick_budget = 8        # KTD7 step 5: at most 8 messages per jog per 1 ms tick.
+pending_cap = 512          # KTD7 step 5: pending signed count capped at 512.
+
+# Acceleration bands (KTD7 step 3). Interval is the smoothed time between
+# decoded counts, in microseconds. "rising_us" is the threshold when the
+# interval is shrinking (speeding up, moving to the higher multiplier).
+# "falling_us" is the threshold when the interval is growing back (slowing
+# down, returning to the lower multiplier), 20% longer than rising_us, so the
+# band switch has hysteresis and does not chatter at the edge.
+[[global.jog.acceleration_bands]]
+multiplier = 1
+# The x1 band has no rising/falling edge of its own; it is entered from x2's
+# falling edge below.
+
+[[global.jog.acceleration_bands]]
+multiplier = 2
+rising_us = 2500    # faster than 2500 us/count (i.e. below 2500) enters x2
+falling_us = 3000    # 2500 * 1.2: slower than this returns to x1
+
+[[global.jog.acceleration_bands]]
+multiplier = 4
+rising_us = 1000    # faster than 1000 us/count enters x4
+falling_us = 1200    # 1000 * 1.2: slower than this returns to x2
+
+[global.pot]
+hysteresis_counts = 256     # KTD8: a new value is sent only after a raw change of >= 256.
+rail_clamp_percent = 1.5    # KTD8: bottom/top 1.5% of raw travel clamp to 0 / 127.
+
+[global.button]
+debounce_ms = 20            # KTD9: symmetric 20 ms debounce.
+
+# Night light: the two pots boot mode reads for the base light (hold any
+# button at plug-in to enter it). Both must be ADC ranks with no [[control]]
+# row. Verified on the console 2026-12-07: rank 8 (PA0) is the left
+# Bass/Filter deck knob and rank 9 (PA2) the right one.
+[global.light]
+hue_source = "adc_rank_8"    # left Bass/Filter knob: lower 92% of travel sweeps the hue, the top 8% is white
+level_source = "adc_rank_9"  # right Bass/Filter knob: fully down is off
+
+
+# --- Controls ---
+
+[[control]]
+source = "jog_a"
+function = "Identify"
+kind = "jog"
+number = 1
+thetis_cmd = "ZeroBeatPress"
+
+[[control]]
+source = "jog_b"
+function = "Identify"
+kind = "jog"
+number = 2
+thetis_cmd = "ZeroBeatPress"
+
+[[control]]
+source = "adc_rank_1"
+function = "Identify"
+kind = "pot"
+number = 21
+thetis_cmd = "ZeroBeatPress"
+
+[[control]]
+source = "adc_rank_2"
+function = "Identify"
+kind = "pot"
+number = 22
+thetis_cmd = "ZeroBeatPress"
+
+[[control]]
+source = "adc_rank_3"
+function = "Identify"
+kind = "pot"
+number = 23
+thetis_cmd = "ZeroBeatPress"
+
+[[control]]
+source = "adc_rank_4"
+function = "Identify"
+kind = "pot"
+number = 24
+thetis_cmd = "ZeroBeatPress"
+
+[[control]]
+source = "adc_rank_5"
+function = "Identify"
+kind = "pot"
+number = 25
+thetis_cmd = "ZeroBeatPress"
+
+[[control]]
+source = "adc_rank_6"
+function = "Identify"
+kind = "pot"
+number = 26
+thetis_cmd = "ZeroBeatPress"
+
+[[control]]
+source = "adc_rank_7"
+function = "Identify"
+kind = "pot"
+number = 27
+thetis_cmd = "ZeroBeatPress"
+
+[[control]]
+source = "button_bit_0"
+function = "Identify"
+kind = "button"
+number = 64
+thetis_cmd = "ZeroBeatPress"
+
+[[control]]
+source = "button_bit_1"
+function = "Identify"
+kind = "button"
+number = 65
+thetis_cmd = "ZeroBeatPress"
+
+[[control]]
+source = "button_bit_2"
+function = "Identify"
+kind = "button"
+number = 66
+thetis_cmd = "ZeroBeatPress"
+
+[[control]]
+source = "button_bit_3"
+function = "Identify"
+kind = "button"
+number = 67
+thetis_cmd = "ZeroBeatPress"
+
+[[control]]
+source = "button_bit_4"
+function = "Identify"
+kind = "button"
+number = 68
+thetis_cmd = "ZeroBeatPress"
+
+[[control]]
+source = "button_bit_5"
+function = "Identify"
+kind = "button"
+number = 69
+thetis_cmd = "ZeroBeatPress"
+
+[[control]]
+source = "button_bit_6"
+function = "Identify"
+kind = "button"
+number = 70
+thetis_cmd = "ZeroBeatPress"
+
+[[control]]
+source = "button_bit_7"
+function = "Identify"
+kind = "button"
+number = 71
+thetis_cmd = "ZeroBeatPress"
+
+[[control]]
+source = "button_bit_8"
+function = "Identify"
+kind = "button"
+number = 72
+thetis_cmd = "ZeroBeatPress"
+
+[[control]]
+source = "button_bit_9"
+function = "Identify"
+kind = "button"
+number = 73
+thetis_cmd = "ZeroBeatPress"
+
+[[control]]
+source = "button_bit_10"
+function = "Identify"
+kind = "button"
+number = 74
+thetis_cmd = "ZeroBeatPress"
+
+[[control]]
+source = "button_bit_11"
+function = "Identify"
+kind = "button"
+number = 75
+thetis_cmd = "ZeroBeatPress"
+
+[[control]]
+source = "button_bit_12"
+function = "Identify"
+kind = "button"
+number = 76
+thetis_cmd = "ZeroBeatPress"
+
+[[control]]
+source = "button_bit_13"
+function = "Identify"
+kind = "button"
+number = 77
+thetis_cmd = "ZeroBeatPress"
+
+[[control]]
+source = "button_bit_14"
+function = "Identify"
+kind = "button"
+number = 78
+thetis_cmd = "ZeroBeatPress"
+
+[[control]]
+source = "button_bit_15"
+function = "Identify"
+kind = "button"
+number = 79
+thetis_cmd = "ZeroBeatPress"
+
+[[control]]
+source = "button_bit_16"
+function = "Identify"
+kind = "button"
+number = 80
+thetis_cmd = "ZeroBeatPress"
+
+[[control]]
+source = "button_bit_17"
+function = "Identify"
+kind = "button"
+number = 81
+thetis_cmd = "ZeroBeatPress"
+
+[[control]]
+source = "button_bit_18"
+function = "Identify"
+kind = "button"
+number = 82
+thetis_cmd = "ZeroBeatPress"
+
+[[control]]
+source = "button_bit_19"
+function = "Identify"
+kind = "button"
+number = 83
+thetis_cmd = "ZeroBeatPress"
+
+[[control]]
+source = "button_bit_20"
+function = "Identify"
+kind = "button"
+number = 84
+thetis_cmd = "ZeroBeatPress"
+
+[[control]]
+source = "button_bit_21"
+function = "Identify"
+kind = "button"
+number = 85
+thetis_cmd = "ZeroBeatPress"
+
+[[control]]
+source = "button_bit_23"
+function = "Identify"
+kind = "button"
+number = 87
+thetis_cmd = "ZeroBeatPress"
