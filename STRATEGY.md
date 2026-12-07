@@ -1,6 +1,6 @@
 ---
 name: StarlightDjForHam
-last_updated: 2026-09-23
+last_updated: 2026-12-07
 ---
 
 # StarlightDjForHam Strategy
@@ -39,6 +39,8 @@ deferred.
   issue describing the problem, not a fork this project maintains.
 - CAT over USB and any deeper host integration are step 2. Step 1 is clean MIDI.
 - CW paddle, key line and any keyer are phase 2.
+- The LEDs give a steady light or show a state. No decorative animation (strobe,
+  breathing, colour rotation) carried over from the stock firmware.
 
 _Resist a change when:_ it requires maintaining code in someone else's repository, or it
 makes the firmware fit a second console before the Starlight is on the air.
@@ -60,15 +62,19 @@ makes the firmware fit a second console before the Starlight is on the air.
 
 How the console talks to the radio software: the protocol, what the host already
 supports, whether the host needs modification, and the config profile shipped with a MIDI
-build. Step 1 is MIDI, step 2 is CAT over USB.
+build. Step 1 is MIDI, step 2 is CAT over USB. Later, the radio state the host sends back
+drives the LEDs, where the host already sends it.
 
 _Why it serves the approach:_ replacing the emitter only helps if what it emits is
 something the radio software can already use.
 
 ### Console firmware
 
-USB, control acquisition, the SSB and CW profiles, and the fixes for the defects the
-stock firmware has.
+USB, control acquisition, the SSB and CW profiles, the fixes for the defects the
+stock firmware has, and the lighting. Lighting is staged: first the two RGB zones as a
+steady desk light for night operating, colour and level set from the console itself;
+later radio or console state on the LEDs, and the button LEDs once `starlight` has
+traced the expander output bits that drive them.
 
 _Why it serves the approach:_ three of the four metrics live here, and this is where
 "radical rather than compensatory" actually happens.
