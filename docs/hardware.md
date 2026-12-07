@@ -51,9 +51,9 @@ interrupt and a 1.015 ms software tick used for debounce and LED animation.
 
 | Pin | Stock configuration | Role |
 |---|---|---|
-| PA0 | analog | ADC1_IN0, scan rank 8 |
+| PA0 | analog | ADC1_IN0, scan rank 8, left Bass/Filter knob (verified 2026-12-07) |
 | PA1 | analog | ADC1_IN1, rank 4 |
-| PA2 | analog | ADC1_IN2, rank 9 |
+| PA2 | analog | ADC1_IN2, rank 9, right Bass/Filter knob (verified 2026-12-07) |
 | PA3 | analog | ADC1_IN3, rank 5 |
 | PA4 | analog | ADC1_IN4, rank 2, master volume knob |
 | PA5 | analog | ADC1_IN5, rank 3 |

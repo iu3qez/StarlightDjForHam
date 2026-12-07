@@ -64,10 +64,10 @@ To change it:
 1. Hold any button except Bass/Filter while plugging the console in, and keep
    holding it until the light comes on. Bass/Filter at plug-in starts the DFU
    bootloader instead.
-2. Turn the pot on ADC rank 8 (PA0) to choose the colour. The lower 92 % of its
+2. Turn the left Bass/Filter knob to choose the colour. The lower 92 % of its
    travel sweeps red, yellow, green, cyan, blue and magenta. The top 8 % is
    white.
-3. Turn the pot on ADC rank 9 (PA2) to set the level. Fully down is off.
+3. Turn the right Bass/Filter knob to set the level. Fully down is off.
 4. Release the button, then press the same button again. The console stores
    the setting and works as a MIDI controller from then on, without a replug.
 
@@ -76,9 +76,8 @@ light shows until a pot is touched. Nothing is sent over MIDI in this mode,
 and the held button sends nothing after it either. Unplugging before step 4
 keeps the previous setting.
 
-Neither pot has a MIDI function. Ranks 8 and 9 are inferred to be the two deck
-knobs whose function changes with Bass/Filter on the stock firmware. This is
-not verified: the knob that changes the light is the one.
+Neither knob has a MIDI function. The left Bass/Filter knob is ADC rank 8
+(PA0) and the right one is rank 9 (PA2), verified on the console on 2026-12-07.
 
 ## Host setup
 
