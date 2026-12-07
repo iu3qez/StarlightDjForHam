@@ -65,17 +65,14 @@ Read `STRATEGY.md` first, then `CLAUDE.md` for build, test and flash commands, t
 
 ## Next actions
 
-1. **Stuck button bit at plug-in** (review residual risk): a bit that reads pressed from
-   reset would enter boot mode on every plug-in. The 15 s idle capture of 2026-12-06 cannot
-   rule it out, because debounce suppresses a bit held at mount.
-2. **Review follow-ups outside the night light diff**: three duplications can only be
+1. **Review follow-ups outside the night light diff**: three duplications can only be
    shared by editing other files. The rail band arithmetic (`pot_filter.c` and `light.c`),
    the expander bus-fault check (`debounce.h` and `light_boot.c`), and GPIO bit setting
    (`buttons.c` and `led_pwm.c`).
-3. **Revise the layout against the control map.** The nine buttons sit on the left deck
+2. **Revise the layout against the control map.** The nine buttons sit on the left deck
    plus right pad 4, and CW WPM sits on the master volume knob: both were placeholders.
    `docs/hardware.md` now names every control, so the functions can go where they belong.
-4. **Lighting later stages** per `STRATEGY.md`: radio or console state on the LEDs, then the
+3. **Lighting later stages** per `STRATEGY.md`: radio or console state on the LEDs, then the
    button LEDs once `~/starlight` has traced the expander output bits.
 
 ## Tooling
