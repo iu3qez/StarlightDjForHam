@@ -59,6 +59,14 @@
 /* Image bits 0-15 all set: raw expander word 0x0000, a bus fault. */
 #define DEBOUNCE_EXPANDER_MASK 0x0000FFFFu
 
+/* True when image bits 0-15 are all set: raw expander word 0x0000, which
+ * buttons_read_expander() returns on a timeout. Bits above 15 are ignored.
+ * Used by debounce_update() and by light_boot.c. */
+static inline bool debounce_bus_fault(uint32_t image)
+{
+    return (image & DEBOUNCE_EXPANDER_MASK) == DEBOUNCE_EXPANDER_MASK;
+}
+
 typedef struct {
     uint32_t enable_mask;   /* image bits that emit events */
     uint8_t debounce_polls; /* polls a new level must hold, 20 at 1 ms (KTD9) */

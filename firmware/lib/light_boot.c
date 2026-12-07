@@ -16,11 +16,6 @@ void light_boot_init(light_boot_t *lb, light_setting_t setting, const light_boot
     lb->entry_mask = DEBOUNCE_IMAGE_MASK & ~BIT(DEBOUNCE_BIT_PB1_DUP);
 }
 
-static bool bus_fault(uint32_t image)
-{
-    return (image & DEBOUNCE_EXPANDER_MASK) == DEBOUNCE_EXPANDER_MASK;
-}
-
 /* PB1 shows on both bit 18 and bit 22: keep bit 18 only. */
 static uint32_t fold(uint32_t image)
 {
@@ -33,7 +28,7 @@ static uint32_t fold(uint32_t image)
 static void entry_poll(light_boot_t *lb, uint32_t image)
 {
     uint32_t held = fold(image);
-    if (bus_fault(image)) {
+    if (debounce_bus_fault(image)) {
         held &= ~DEBOUNCE_EXPANDER_MASK;
     }
     lb->entry_mask &= held;
@@ -75,7 +70,7 @@ static void boot_pots(light_boot_t *lb, const uint16_t *adc_block)
 /* Returns true on the poll that leaves BOOT. */
 static bool boot_poll(light_boot_t *lb, uint32_t image)
 {
-    if (bus_fault(image)) {
+    if (debounce_bus_fault(image)) {
         return false;
     }
     const bool any_pressed = (fold(image) & lb->entry_mask) != 0u;

@@ -180,6 +180,16 @@ static void test_two_buttons_together_emit_two_independent_events(void)
     TEST_ASSERT_EQUAL_HEX32(BIT(DEBOUNCE_BIT_PB0), debounce_state(&d));
 }
 
+static void test_bus_fault_predicate(void)
+{
+    TEST_ASSERT_TRUE(debounce_bus_fault(fault_image()));
+    TEST_ASSERT_TRUE(debounce_bus_fault(0x00FFFFFFu));
+    TEST_ASSERT_TRUE(debounce_bus_fault(0xFFFFFFFFu)); /* bits above 15 ignored */
+    TEST_ASSERT_FALSE(debounce_bus_fault(0u));
+    TEST_ASSERT_FALSE(debounce_bus_fault(expander(0x7FFFu)));
+    TEST_ASSERT_FALSE(debounce_bus_fault(expander(0xFFFEu)));
+}
+
 static void test_fault_word_on_one_poll_emits_nothing_and_keeps_state(void)
 {
     start(ENABLE_ALL);
@@ -320,6 +330,7 @@ int main(void)
     RUN_TEST(test_bouncing_press_emits_one_press_20_polls_after_settling);
     RUN_TEST(test_release_emits_one_release);
     RUN_TEST(test_two_buttons_together_emit_two_independent_events);
+    RUN_TEST(test_bus_fault_predicate);
     RUN_TEST(test_fault_word_on_one_poll_emits_nothing_and_keeps_state);
     RUN_TEST(test_fault_poll_does_not_touch_a_pending_count);
     RUN_TEST(test_ffff_right_after_a_held_button_is_a_normal_release);
