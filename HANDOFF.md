@@ -62,17 +62,16 @@ Read `STRATEGY.md` first, then `CLAUDE.md` for build, test and flash commands, t
   then `cfw_night_6dcbb35.bin` flashed back. Every flash had a matching pre-flash backup and
   read-back (`~/starlight/readback_pre_identify_20261207_182135.bin`,
   `readback_pre_restore_20261207_183329.bin`). The console runs `6dcbb35` again.
+- The three review duplications are shared now (`pot_filter_rail_band()`,
+  `debounce_bus_fault()`, `firmware/src/gpio_pin.h`). Host tests pass. The image is 18172 B
+  but not byte-identical to `6dcbb35`: `gpio_pin_mode()` writes MODER last. Not flashed yet.
 
 ## Next actions
 
-1. **Review follow-ups outside the night light diff**: three duplications can only be
-   shared by editing other files. The rail band arithmetic (`pot_filter.c` and `light.c`),
-   the expander bus-fault check (`debounce.h` and `light_boot.c`), and GPIO bit setting
-   (`buttons.c` and `led_pwm.c`).
-2. **Revise the layout against the control map.** The nine buttons sit on the left deck
+1. **Revise the layout against the control map.** The nine buttons sit on the left deck
    plus right pad 4, and CW WPM sits on the master volume knob: both were placeholders.
    `docs/hardware.md` now names every control, so the functions can go where they belong.
-3. **Lighting later stages** per `STRATEGY.md`: radio or console state on the LEDs, then the
+2. **Lighting later stages** per `STRATEGY.md`: radio or console state on the LEDs, then the
    button LEDs once `~/starlight` has traced the expander output bits.
 
 ## Tooling
