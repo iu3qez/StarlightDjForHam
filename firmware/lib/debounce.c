@@ -87,7 +87,7 @@ unsigned debounce_update(debounce_t *d, uint32_t image, debounce_event_t out[DEB
     image &= DEBOUNCE_IMAGE_MASK;
 
     /* Raw expander word 0x0000: ignore the whole poll. */
-    if ((image & DEBOUNCE_EXPANDER_MASK) == DEBOUNCE_EXPANDER_MASK) {
+    if (debounce_bus_fault(image)) {
         d->faults++;
         return 0;
     }

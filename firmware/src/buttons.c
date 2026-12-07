@@ -42,6 +42,7 @@
 #include <stdbool.h>
 
 #include "debounce.h"
+#include "gpio_pin.h"
 #include "stm32f4xx.h"
 
 #define PIN_SCK  3u /* PB3 */
@@ -50,13 +51,6 @@
 #define PIN_CS   8u /* PB8 */
 #define SPI1_AF  5u
 
-/* GPIOx_MODER and GPIOx_PUPDR field values. */
-#define MODE_INPUT 0u
-#define MODE_OUT   1u
-#define MODE_AF    2u
-#define PULL_NONE  0u
-#define PULL_UP    1u
-
 /* Stock init tx words (0x0800757c-0x08007580). */
 static const uint16_t expander_tx[2] = {0x0000u, 0x0041u};
 
@@ -64,21 +58,6 @@ static const uint16_t expander_tx[2] = {0x0000u, 0x0041u};
  * The stock waits without a limit; this bound turns a stuck flag into a fault
  * word instead of a hang. */
 #define SPI_SPIN_LIMIT 20000u
-
-static void pin_mode(GPIO_TypeDef *port, unsigned pin, uint32_t mode, uint32_t pull)
-{
-    port->MODER = (port->MODER & ~(3u << (2u * pin))) | (mode << (2u * pin));
-    port->PUPDR = (port->PUPDR & ~(3u << (2u * pin))) | (pull << (2u * pin));
-    port->OTYPER &= ~(1u << pin);                /* push-pull */
-    port->OSPEEDR &= ~(3u << (2u * pin));        /* low speed, GPIO_Speed_2MHz */
-}
-
-static void pin_af(GPIO_TypeDef *port, unsigned pin, uint32_t af)
-{
-    const unsigned reg = pin / 8u;
-    const unsigned shift = 4u * (pin % 8u);
-    port->AFR[reg] = (port->AFR[reg] & ~(0xFu << shift)) | (af << shift);
-}
 
 static void cs_low(void)
 {
@@ -123,24 +102,24 @@ void buttons_init(void)
 
     /* Direct lines, pulls as in the stock FUN_080069a4. PC13 has an external
      * pull and is active high. */
-    pin_mode(GPIOB, 0u, MODE_INPUT, PULL_UP);
-    pin_mode(GPIOB, 1u, MODE_INPUT, PULL_UP);
+    gpio_pin_mode(GPIOB, 0u, PIN_MODE_INPUT, PIN_PULL_UP);
+    gpio_pin_mode(GPIOB, 1u, PIN_MODE_INPUT, PIN_PULL_UP);
     for (unsigned pin = 0; pin <= 3u; pin++) {
-        pin_mode(GPIOC, pin, MODE_INPUT, PULL_UP);
+        gpio_pin_mode(GPIOC, pin, PIN_MODE_INPUT, PIN_PULL_UP);
     }
-    pin_mode(GPIOC, 13u, MODE_INPUT, PULL_NONE);
+    gpio_pin_mode(GPIOC, 13u, PIN_MODE_INPUT, PIN_PULL_NONE);
 
     /* Chip select: output, driven low, as at 0x080074dc-0x080074e6. It stays
      * low through the SPI setup until the init transaction ends. */
     cs_low();
-    pin_mode(GPIOB, PIN_CS, MODE_OUT, PULL_NONE);
+    gpio_pin_mode(GPIOB, PIN_CS, PIN_MODE_OUT, PIN_PULL_NONE);
 
-    pin_mode(GPIOB, PIN_SCK, MODE_AF, PULL_NONE);
-    pin_mode(GPIOB, PIN_MISO, MODE_AF, PULL_NONE);
-    pin_mode(GPIOB, PIN_MOSI, MODE_AF, PULL_NONE);
-    pin_af(GPIOB, PIN_SCK, SPI1_AF);
-    pin_af(GPIOB, PIN_MISO, SPI1_AF);
-    pin_af(GPIOB, PIN_MOSI, SPI1_AF);
+    gpio_pin_mode(GPIOB, PIN_SCK, PIN_MODE_AF, PIN_PULL_NONE);
+    gpio_pin_mode(GPIOB, PIN_MISO, PIN_MODE_AF, PIN_PULL_NONE);
+    gpio_pin_mode(GPIOB, PIN_MOSI, PIN_MODE_AF, PIN_PULL_NONE);
+    gpio_pin_af(GPIOB, PIN_SCK, SPI1_AF);
+    gpio_pin_af(GPIOB, PIN_MISO, SPI1_AF);
+    gpio_pin_af(GPIOB, PIN_MOSI, SPI1_AF);
 
     RCC->APB2ENR |= RCC_APB2ENR_SPI1EN;
     (void)RCC->APB2ENR;

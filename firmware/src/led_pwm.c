@@ -2,6 +2,7 @@
 #include "led_pwm.h"
 
 #include "board_config.h"
+#include "gpio_pin.h"
 #include "light.h"
 #include "stm32f4xx.h"
 
@@ -26,12 +27,8 @@ _Static_assert(TIM3_CLK_HZ / (TIM3_PSC + 1u) / (LIGHT_PWM_TOP + 1u) == 10253u,
  * pin is never in AF mode with the wrong function. */
 static void pin_af(GPIO_TypeDef *port, unsigned pin, unsigned af)
 {
-    port->OTYPER &= ~(1u << pin);
-    port->OSPEEDR &= ~(3u << (2u * pin));
-    port->PUPDR &= ~(3u << (2u * pin));
-    port->AFR[pin >> 3] = (port->AFR[pin >> 3] & ~(0xFu << (4u * (pin & 7u)))) |
-                          (af << (4u * (pin & 7u)));
-    port->MODER = (port->MODER & ~(3u << (2u * pin))) | (2u << (2u * pin));
+    gpio_pin_af(port, pin, af);
+    gpio_pin_mode(port, pin, PIN_MODE_AF, PIN_PULL_NONE);
 }
 
 static void timer_start(TIM_TypeDef *tim, uint32_t psc)

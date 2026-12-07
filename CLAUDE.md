@@ -43,6 +43,9 @@ requirements and decisions behind this build.
 | `firmware/src/` | STM32F401 drivers and `main.c`, target build only |
 | `tools/profiles/` | the layout generator and the Thetis `.m2c` writer |
 | `tools/deskhpsdr_inject.py` | writes and removes the layout in a deskHPSDR props file |
+| `tools/button_id.py` | asks for one control at a time and records the MIDI it sends |
+| `tools/profiles/identify/` | layout that maps every free source, for identifying controls |
+| `firmware/probe/`, `tools/led_probe.py` | LED probe build (`starlight_probe.bin`) and its host script: drive the SPI1 outputs, map button LEDs |
 
 Compound Engineering artifacts (`solutions/`, `plans/`, `ideation/`) also resolve under
 `docs/`, which is why that directory is plural while the project's own notes live beside
@@ -74,7 +77,7 @@ The flash image is `build/starlight.bin`. The firmware has no DFU code: Bass/Fil
 plug reaches the ROM bootloader through BOOT0 in hardware (verified 2026-12-06), so every
 image is recoverable.
 
-Host tests (firmware logic, Unity, 12 suites):
+Host tests (firmware logic, Unity, 13 suites):
 
 ```bash
 cmake -S . -B build-host -DSTARLIGHT_HOST_TESTS=ON -G Ninja
@@ -82,7 +85,7 @@ cmake --build build-host
 ctest --test-dir build-host
 ```
 
-Tool tests (generator, Thetis writer, deskHPSDR injector, 70 tests):
+Tool tests (generator, Thetis writer, deskHPSDR injector, button_id, led_probe, 89 tests):
 
 ```bash
 uv run --with pytest pytest tools
@@ -105,6 +108,16 @@ uv run tools/deskhpsdr_inject.py --props <path> [--replace] [--dry-run]
 uv run tools/deskhpsdr_inject.py --props <path> --restore
 ```
 
+Identifying controls: build the identify layout into its own build directory, flash it,
+run the script, then flash the operating image back.
+
+```bash
+cmake -S . -B build-identify -DCMAKE_TOOLCHAIN_FILE=cmake/arm-none-eabi.cmake -G Ninja \
+  -DSTARLIGHT_PROFILE=$PWD/tools/profiles/identify/profiles_identify.toml \
+  -DSTARLIGHT_FUNCTIONS=$PWD/tools/profiles/identify/functions_identify.md
+uv run tools/button_id.py --out <path>.jsonl
+```
+
 ## The sibling repository
 
 The reverse engineering lives in `~/starlight`, a separate git repository, not a
@@ -121,7 +134,7 @@ USB second.
 ## The target, in one paragraph
 
 A Hercules DJControl Starlight, board revision `(C) 2022 DJC STARLIGHT`, built on an
-STM32F401RxT6 in LQFP64 at 84 MHz from an 8 MHz crystal. Nine potentiometers on ADC1 with
+STM32F401RC (256 KB flash, inferred 2026-12-07, see `docs/hardware.md`) in LQFP64 at 84 MHz from an 8 MHz crystal. Nine potentiometers on ADC1 with
 DMA, two optical jog wheels decoded 4x through four EXTI lines, 16 buttons behind an SPI
 input expander plus 7 on direct GPIO, two RGB zones on TIM1 and TIM3, and an I2S audio
 codec this project plans to drop. Read protection is at level 0 and the ST ROM DFU
@@ -132,8 +145,9 @@ detail and marks every claim as verified, inferred or unconfirmed.
 
 These commands run from `~/starlight`, not from this repository.
 
-Enter DFU by holding **Bass/Filter while plugging the console in**. Confirm with
-`dfu-util -l`, which should show `0483:df11`.
+Enter DFU by holding **Bass/Filter while plugging the console in**. Press it before the
+cable touches the socket: pressed after, the console boots the firmware in flash. Confirm
+with `dfu-util -l`, which should show `0483:df11`.
 
 ```bash
 dfu-util -a 0 -s 0x08000000:0x20000 -U dump.bin

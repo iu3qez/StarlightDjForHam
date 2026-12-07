@@ -28,3 +28,10 @@ foreach(test_source ${TEST_SOURCES})
     target_compile_options(${test_name} PRIVATE -Wall -Wextra)
     add_test(NAME ${test_name} COMMAND ${test_name})
 endforeach()
+
+# LED probe protocol (firmware/probe/probe_proto.c): host-independent, but not
+# part of firmware/lib, so the operating image never carries it.
+if(TARGET test_probe_proto)
+    target_sources(test_probe_proto PRIVATE ${FW_DIR}/probe/probe_proto.c)
+    target_include_directories(test_probe_proto PRIVATE ${FW_DIR}/probe)
+endif()

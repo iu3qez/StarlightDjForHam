@@ -10,9 +10,8 @@ void pot_filter_init(pot_filter_t *f, const pot_filter_config_t *cfg)
 {
     memset(f, 0, sizeof *f);
     f->cfg = *cfg;
-    /* 65520 x 15 / 1000 = 982: the bands are raw <= 982 and raw >= 64538. */
-    const uint32_t band = (uint32_t)POT_FILTER_RAW_MAX * cfg->rail_clamp_x10 / 1000u;
-    f->clamp_low = (uint16_t)band;
+    const uint16_t band = pot_filter_rail_band(cfg->rail_clamp_x10);
+    f->clamp_low = band;
     f->clamp_high = (uint16_t)(POT_FILTER_RAW_MAX - band);
     f->active = false;
 }

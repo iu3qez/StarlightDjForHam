@@ -41,14 +41,23 @@ endif()
 set(GENERATED_HEADER_DIR ${CMAKE_BINARY_DIR}/gen)
 set(GENERATED_CONTROL_TABLE_HEADER ${GENERATED_HEADER_DIR}/control_table.h)
 
+# The layout and function list the header is generated from. The defaults are
+# the operating layout. tools/profiles/identify/ holds a layout that gives every
+# button bit and free ADC rank its own number, for identifying the controls.
+set(STARLIGHT_PROFILE ${CMAKE_SOURCE_DIR}/profiles.toml CACHE FILEPATH
+    "layout file the control table is generated from")
+set(STARLIGHT_FUNCTIONS ${CMAKE_SOURCE_DIR}/docs/functions.md CACHE FILEPATH
+    "function list the layout's coverage is checked against")
+
 add_custom_command(
     OUTPUT ${GENERATED_CONTROL_TABLE_HEADER}
     COMMAND ${UV_EXECUTABLE} run ${CMAKE_SOURCE_DIR}/tools/profiles/generate.py
-            header --out ${GENERATED_CONTROL_TABLE_HEADER}
+            header --profile ${STARLIGHT_PROFILE} --functions ${STARLIGHT_FUNCTIONS}
+            --out ${GENERATED_CONTROL_TABLE_HEADER}
     DEPENDS
-        ${CMAKE_SOURCE_DIR}/profiles.toml
+        ${STARLIGHT_PROFILE}
         ${CMAKE_SOURCE_DIR}/tools/profiles/generate.py
-        ${CMAKE_SOURCE_DIR}/docs/functions.md
+        ${STARLIGHT_FUNCTIONS}
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
     COMMENT "Generating control_table.h from profiles.toml"
     VERBATIM
@@ -138,4 +147,40 @@ add_custom_command(TARGET starlight POST_BUILD
     COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:starlight> ${CMAKE_BINARY_DIR}/starlight.bin
     COMMAND ${CMAKE_SIZE} $<TARGET_FILE:starlight>
     COMMENT "Writing the raw flash image"
+)
+
+# ---------------------------------------------------------------------------
+# LED probe build (firmware/probe/): the operating drivers with probe_main.c
+# instead of main.c. Drives the SPI1 expander chain with output words set from
+# tools/led_probe.py. Tooling for identifying the button LEDs, not an
+# operating image. Writes starlight_probe.bin.
+# ---------------------------------------------------------------------------
+
+set(FW_PROBE_SOURCES ${FW_SRC_SOURCES})
+list(REMOVE_ITEM FW_PROBE_SOURCES ${FW_DIR}/src/main.c)
+
+add_executable(starlight_probe
+    ${FW_PROBE_SOURCES}
+    ${FW_DIR}/probe/probe_main.c
+    ${FW_DIR}/probe/probe_proto.c
+    ${FW_LIB_SOURCES}
+    ${TINYUSB_SOURCES}
+    ${CMSIS_DEVICE_DIR}/Source/Templates/gcc/startup_stm32f401xc.s
+    ${CMSIS_DEVICE_DIR}/Source/Templates/system_stm32f4xx.c
+)
+set_target_properties(starlight_probe PROPERTIES SUFFIX ".elf")
+add_dependencies(starlight_probe generate_control_table)
+target_compile_definitions(starlight_probe PRIVATE STM32F401xC USE_FULL_LL_DRIVER)
+get_target_property(STARLIGHT_INCLUDES starlight INCLUDE_DIRECTORIES)
+target_include_directories(starlight_probe PRIVATE ${STARLIGHT_INCLUDES} ${FW_DIR}/src ${FW_DIR}/probe)
+target_link_options(starlight_probe PRIVATE
+    -T${LINKER_SCRIPT}
+    -Wl,-Map=${CMAKE_BINARY_DIR}/starlight_probe.map
+    -Wl,--print-memory-usage
+)
+set_property(TARGET starlight_probe APPEND PROPERTY LINK_DEPENDS ${LINKER_SCRIPT})
+add_custom_command(TARGET starlight_probe POST_BUILD
+    COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:starlight_probe> ${CMAKE_BINARY_DIR}/starlight_probe.bin
+    COMMAND ${CMAKE_SIZE} $<TARGET_FILE:starlight_probe>
+    COMMENT "Writing the LED probe flash image"
 )
