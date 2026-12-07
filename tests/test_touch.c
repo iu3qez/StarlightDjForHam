@@ -130,6 +130,15 @@ static void test_baseline_follows_rise(void)
     TEST_ASSERT_FALSE(w.touched);
 }
 
+/* A window with no edge (pad drive or oscillator not running) reads as a
+ * hand once a baseline exists: 0 is below 0.8 x base. The operating main
+ * loop masks it (firmware/src/main.c, touch_poll()). */
+static void test_zero_count_reads_as_touch_after_baseline(void)
+{
+    settle(900u);
+    TEST_ASSERT_TRUE(touch_update(&w, 0u));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -143,5 +152,6 @@ int main(void)
     RUN_TEST(test_no_hand_noise_does_not_set);
     RUN_TEST(test_baseline_follows_drift_down);
     RUN_TEST(test_baseline_follows_rise);
+    RUN_TEST(test_zero_count_reads_as_touch_after_baseline);
     return UNITY_END();
 }

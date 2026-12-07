@@ -96,6 +96,11 @@ void app_set_active(app_t *app, bool active);
 jog_filter_t *app_jog_filter(app_t *app, unsigned wheel);
 jog_accel_t *app_jog_accel(app_t *app, unsigned wheel);
 
+/* Touch state of a jog top, from touch_update() once per touch window. A
+ * touched jog multiplies its messages by the control table's touch
+ * multiplier from the next count. A wheel index out of range is ignored. */
+void app_set_jog_touch(app_t *app, unsigned wheel, bool touched);
+
 /* One 1 ms tick: midi_queue_tick(), then button notes in ascending bit order,
  * then pot CCs in rank order, then the jog messages. */
 void app_tick(app_t *app, const app_inputs_t *in);

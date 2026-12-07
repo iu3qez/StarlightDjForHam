@@ -42,6 +42,7 @@ rest_timeout_ms = 50
 arming_count = 2
 per_tick_budget = 8
 pending_cap = 512
+touch_multiplier = 4
 
 [[global.jog.acceleration_bands]]
 multiplier = 1

@@ -332,6 +332,37 @@ static void test_gate_restarts_jog_filter(void)
     TEST_ASSERT_EQUAL_INT32(0, jog_accel_process(a, f, +1, 3000u));
 }
 
+/* The touch factor comes from the control table and is above 1; a touch on
+ * jog A multiplies its messages by it, jog B untouched is unchanged. */
+static void test_jog_touch_multiplies_one_wheel(void)
+{
+    activate_and_seed();
+    const uint8_t factor = app.jog_accel[MIDI_QUEUE_JOG_A].cfg.touch_multiplier;
+    TEST_ASSERT_TRUE(factor > 1u);
+    TEST_ASSERT_EQUAL_UINT8(factor, app.jog_accel[MIDI_QUEUE_JOG_B].cfg.touch_multiplier);
+
+    app_set_jog_touch(&app, MIDI_QUEUE_JOG_A, true);
+    int32_t sum[APP_JOG_COUNT] = {0, 0};
+    for (unsigned w = 0; w < APP_JOG_COUNT; w++) {
+        jog_filter_t *f = app_jog_filter(&app, w);
+        jog_accel_t *a = app_jog_accel(&app, w);
+        for (uint32_t i = 1; i <= 10u; i++) {
+            sum[w] += jog_accel_process(a, f, +1, i * 5000u);
+        }
+    }
+    TEST_ASSERT_EQUAL_INT32(10 * (int32_t)factor, sum[MIDI_QUEUE_JOG_A]);
+    TEST_ASSERT_EQUAL_INT32(10, sum[MIDI_QUEUE_JOG_B]);
+}
+
+/* A wheel index out of range changes no wheel. */
+static void test_jog_touch_out_of_range_ignored(void)
+{
+    activate_and_seed();
+    app_set_jog_touch(&app, APP_JOG_COUNT, true);
+    TEST_ASSERT_FALSE(app.jog_accel[MIDI_QUEUE_JOG_A].touched);
+    TEST_ASSERT_FALSE(app.jog_accel[MIDI_QUEUE_JOG_B].touched);
+}
+
 /* The night light pots come from the control table and carry no MIDI row. */
 static void test_light_config_from_control_table(void)
 {
@@ -393,6 +424,8 @@ int main(void)
     RUN_TEST(test_inactive_inputs_silent);
     RUN_TEST(test_jog_invert);
     RUN_TEST(test_gate_restarts_jog_filter);
+    RUN_TEST(test_jog_touch_multiplies_one_wheel);
+    RUN_TEST(test_jog_touch_out_of_range_ignored);
     RUN_TEST(test_light_config_from_control_table);
     RUN_TEST(test_boot_mode_sends_nothing);
     return UNITY_END();

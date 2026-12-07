@@ -275,6 +275,82 @@ static void test_start_release_is_emitted_at_x1_and_resets(void)
     TEST_ASSERT_EQUAL_UINT8(1u, jog_accel_multiplier(&a));
 }
 
+/* ---- Touch factor: a hand on the jog top multiplies the band multiplier ---- */
+
+static const jog_accel_config_t tcfg = {
+    .bands = bands, .band_count = 3u, .smoothing_counts = 4u, .touch_multiplier = 4u};
+
+static void touch_setup(bool touched)
+{
+    jog_accel_init(&a, &tcfg);
+    jog_accel_set_touch(&a, touched);
+}
+
+/* Untouched with a factor of 4 configured: ten counts at 5 ms emit ten, and
+ * fast counts reach x4, as without a factor. */
+static void test_untouched_keeps_today_bands(void)
+{
+    touch_setup(false);
+    TEST_ASSERT_EQUAL_INT32(10, turn(1, 10, MS(5)));
+    jog_filter_init(&f, &fcfg);
+    touch_setup(false);
+    TEST_ASSERT_EQUAL_INT32(2, turn(1, 2, US(800)));
+    TEST_ASSERT_EQUAL_INT32(4, turn(1, 1, US(800)));
+}
+
+/* Touched: ten counts at 5 ms emit 40. */
+static void test_touched_slow_counts_emit_x4(void)
+{
+    touch_setup(true);
+    TEST_ASSERT_EQUAL_INT32(40, turn(1, 10, MS(5)));
+}
+
+/* Touched: counts at 0.8 ms each emit 16 per count once in band x4. */
+static void test_touched_fast_counts_emit_x16(void)
+{
+    touch_setup(true);
+    (void)turn(1, 2, US(800));
+    TEST_ASSERT_EQUAL_INT32(16, turn(1, 1, US(800)));
+    TEST_ASSERT_EQUAL_INT32(160, turn(1, 10, US(800)));
+}
+
+/* Touched: the arming release of 2 counts emits 8. */
+static void test_touched_start_release_emits_x4(void)
+{
+    touch_setup(true);
+    TEST_ASSERT_EQUAL_INT32(0, turn(1, 1, MS(5)));
+    TEST_ASSERT_EQUAL_INT32(8, turn(1, 1, MS(5)));
+}
+
+/* Touch released mid-turn in band x2: the next count emits 2, not 8. */
+static void test_touch_released_mid_turn_drops_to_band(void)
+{
+    touch_setup(true);
+    (void)turn(1, 10, US(2000));
+    TEST_ASSERT_EQUAL_UINT8(2u, jog_accel_multiplier(&a));
+    TEST_ASSERT_EQUAL_INT32(8, turn(1, 1, US(2000)));
+    jog_accel_set_touch(&a, false);
+    TEST_ASSERT_EQUAL_INT32(2, turn(1, 1, US(2000)));
+    jog_accel_set_touch(&a, true);
+    TEST_ASSERT_EQUAL_INT32(8, turn(1, 1, US(2000)));
+}
+
+/* A factor of 0 (not configured) reads as 1: touched equals untouched. */
+static void test_touch_without_factor_changes_nothing(void)
+{
+    jog_accel_set_touch(&a, true);
+    TEST_ASSERT_EQUAL_INT32(10, turn(1, 10, MS(5)));
+}
+
+/* A reset (new movement, reversal, mount gate) keeps the touch state. */
+static void test_reset_keeps_touch(void)
+{
+    touch_setup(true);
+    jog_accel_reset(&a);
+    jog_release_t r = {2, true};
+    TEST_ASSERT_EQUAL_INT32(8, jog_accel_apply(&a, r, t));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -295,5 +371,12 @@ int main(void)
     RUN_TEST(test_decoded_sequence_feeds_counts);
     RUN_TEST(test_apply_zero_release_emits_nothing);
     RUN_TEST(test_start_release_is_emitted_at_x1_and_resets);
+    RUN_TEST(test_untouched_keeps_today_bands);
+    RUN_TEST(test_touched_slow_counts_emit_x4);
+    RUN_TEST(test_touched_fast_counts_emit_x16);
+    RUN_TEST(test_touched_start_release_emits_x4);
+    RUN_TEST(test_touch_released_mid_turn_drops_to_band);
+    RUN_TEST(test_touch_without_factor_changes_nothing);
+    RUN_TEST(test_reset_keeps_touch);
     return UNITY_END();
 }

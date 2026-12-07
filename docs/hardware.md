@@ -80,12 +80,12 @@ interrupt and a 1.015 ms software tick used for debounce and LED animation.
 | PB6 | AF4, open drain, conditional | I2C1_SCL, codec control |
 | PB7 | AF4, open drain, conditional | I2C1_SDA, codec control |
 | PB8 | output, low then high | SPI1 chip select |
-| PB9 | input, no pull | jog A touch sense input |
+| PB9 | input, no pull | jog A touch sense input (operating build: AF2 TIM4_CH4 input capture) |
 | PB10 | EXTI10 | jog B phase |
 | PB11 | **never configured** | **free** |
 | PB12 | AF5 | I2S2_WS, codec |
 | PB13 | AF5 | I2S2_CK, codec |
-| PB14 | input, no pull | jog B touch sense input |
+| PB14 | input, no pull | jog B touch sense input (EXTI14) |
 | PB15 | AF5 | I2S2_SD, codec |
 | PC0 | input, pull-up | button, active low, left headphone cue (image bit 17) |
 | PC1 | input, pull-up | button, active low, left hot cue (image bit 16) |
@@ -286,6 +286,51 @@ have not been identified on the PCB and the waveform has not been scoped.
 Because PC14 is OSC32_IN and is used as a GPIO, **no 32.768 kHz crystal is
 fitted**. That makes PC15, which is OSC32_OUT, very likely unconnected on the
 PCB as well. Confirm with the board open before committing it to anything.
+
+### Operating build: touch-selected jog speed
+
+The operating image measures both pads all the time with the cycle above
+(`firmware/lib/touch_cycle.c`: 5.074 ms window, 100 us gap, run from the main
+loop) and the two-level rule of `firmware/lib/touch.c`. A touched jog
+multiplies its acceleration band multiplier by `global.jog.touch_multiplier`
+in `profiles.toml` (4: x1/x2/x4 becomes x4/x8/x16). A pad with no edge in a
+window counts as untouched, because `touch_update()` reads a count of 0 as a
+hand once a baseline exists. Plan:
+`docs/plans/2026-12-07-1950-feat-touch-jog-speed-plan.md`.
+
+The two pads are counted by different routes (`firmware/src/touch_sense.c`):
+
+| Pad | Pin | Count route | NVIC priority |
+|---|---|---|---|
+| Jog A | PB9 | TIM4_CH4 input capture (AF2), input prescaler /8, 8 edges per capture | 1, TIM4 vector |
+| Jog B | PB14 | EXTI14, rising edge, in the shared EXTI15_10 handler of `jog_exti.c` | 0, with the jog phases |
+
+Why, verified from documents (DS9716 alternate function table, RM0368 rev 6),
+not on the console:
+
+- PB9 alternate functions: AF2 TIM4_CH4, AF3 TIM11_CH1, AF4 I2C1_SDA, AF5
+  SPI2_NSS/I2S2_WS, AF12 SDIO_D5. No timer can be clocked from it: TIM4
+  `SMCR.TS` selects only ITR0-3, TI1F_ED, TI1FP1, TI2FP2 or ETRF, TIM4_ETR is
+  PE0 (not on LQFP64), TIM10/TIM11 have no `SMCR` (RM0368 table 61), and DMA1
+  has no TIM4_CH4 request (table 28). Input capture with a prescaler is the
+  remaining route: one interrupt per 8 edges, on a vector below the jog
+  phases.
+- PB14 alternate functions: AF1 TIM1_CH2N (a complementary output), AF5
+  SPI2_MISO, AF6 I2S2ext_SD. The F401 has no TIM12. EXTI14 shares the
+  EXTI15_10 vector with the jog phase lines 10 and 11, and NVIC priority is
+  per vector, so jog B touch counting runs at priority 0 as on the stock
+  firmware.
+
+TIM4 runs from the 42 MHz APB1 timer clock with no input filter. Clearing
+`CC4E` at each window open resets the /8 prescaler (RM0368, `IC1PSC` note), so
+each jog A count is a multiple of 8, rounded down by up to 7 edges. A capture
+that arrives while the previous one is still pending sets `CC4OF`, and the
+interrupt then adds 16 instead of 8; two missed in a row are lost.
+
+**Unconfirmed:** jog A counts through TIM4 have not been compared on the
+console with the touch test build, which counts both pads on EXTI. The CPU
+load of EXTI14 at 165-220 kHz is a cycle estimate (about 10 percent), not
+measured.
 
 ## Buttons
 

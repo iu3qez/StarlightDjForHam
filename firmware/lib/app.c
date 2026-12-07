@@ -10,6 +10,9 @@ _Static_assert(STARLIGHT_JOG_ACCEL_BAND_COUNT <= JOG_ACCEL_BANDS_MAX,
                "profiles.toml has more jog bands than jog_accel holds");
 _Static_assert(STARLIGHT_JOG_SMOOTHING_COUNTS <= JOG_ACCEL_SMOOTHING_MAX,
                "profiles.toml smoothing window larger than jog_accel holds");
+/* Same range as tools/profiles/generate.py TOUCH_MULTIPLIER_MAX. */
+_Static_assert(STARLIGHT_JOG_TOUCH_MULTIPLIER >= 1 && STARLIGHT_JOG_TOUCH_MULTIPLIER <= 16,
+               "jog touch multiplier out of range");
 _Static_assert(STARLIGHT_MIDI_CHANNEL >= 1 && STARLIGHT_MIDI_CHANNEL <= 16,
                "MIDI channel out of range");
 _Static_assert(STARLIGHT_LIGHT_HUE_RANK >= 1 && STARLIGHT_LIGHT_HUE_RANK <= POT_FILTER_RANK_COUNT,
@@ -107,6 +110,7 @@ bool app_init(app_t *app, midi_queue_t *queue)
         .bands = app->jog_bands,
         .band_count = STARLIGHT_JOG_ACCEL_BAND_COUNT,
         .smoothing_counts = STARLIGHT_JOG_SMOOTHING_COUNTS,
+        .touch_multiplier = STARLIGHT_JOG_TOUCH_MULTIPLIER,
     };
     for (unsigned w = 0; w < APP_JOG_COUNT; w++) {
         jog_filter_init(&app->jog_filter[w], &fcfg);
@@ -163,6 +167,13 @@ jog_filter_t *app_jog_filter(app_t *app, unsigned wheel)
 jog_accel_t *app_jog_accel(app_t *app, unsigned wheel)
 {
     return &app->jog_accel[wheel < APP_JOG_COUNT ? wheel : 0u];
+}
+
+void app_set_jog_touch(app_t *app, unsigned wheel, bool touched)
+{
+    if (wheel < APP_JOG_COUNT) {
+        jog_accel_set_touch(&app->jog_accel[wheel], touched);
+    }
 }
 
 void app_tick(app_t *app, const app_inputs_t *in)

@@ -388,6 +388,7 @@ def validate_layout(data: dict[str, Any], functions: list[str]) -> None:
             )
 
     issues.extend(_light_issues(global_section, seen_sources, pa5_reserved))
+    issues.extend(_touch_issues(global_section))
 
     if issues:
         raise ValidationError(issues)
@@ -419,6 +420,22 @@ def _light_issues(
     if hue is not None and hue == level:
         issues.append(f"global.light hue_source and level_source are both {hue}")
     return issues
+
+
+# A touched jog multiplies each band multiplier by touch_multiplier
+# (firmware/lib/jog_accel.c). firmware/lib/app.c asserts the same range.
+TOUCH_MULTIPLIER_MAX = 16
+
+
+def _touch_issues(global_section: dict[str, Any]) -> list[str]:
+    """Check [global.jog] touch_multiplier: an integer 1-16."""
+    jog = global_section.get("jog", {})
+    factor = jog.get("touch_multiplier")
+    if factor is None:
+        return ["global.jog touch_multiplier is required (1-16)"]
+    if isinstance(factor, bool) or not isinstance(factor, int) or not 1 <= factor <= TOUCH_MULTIPLIER_MAX:
+        return [f"global.jog touch_multiplier {factor!r} is not an integer 1-{TOUCH_MULTIPLIER_MAX}"]
+    return []
 
 
 # ---------------------------------------------------------------------------
@@ -538,6 +555,7 @@ def render_header(data: dict[str, Any]) -> str:
     lines.append(f"#define STARLIGHT_JOG_ARMING_COUNT {int(jog['arming_count'])}")
     lines.append(f"#define STARLIGHT_JOG_PER_TICK_BUDGET {int(jog['per_tick_budget'])}")
     lines.append(f"#define STARLIGHT_JOG_PENDING_CAP {int(jog['pending_cap'])}")
+    lines.append(f"#define STARLIGHT_JOG_TOUCH_MULTIPLIER {int(jog['touch_multiplier'])}")
     lines.append("")
     lines.append(f"#define STARLIGHT_POT_HYSTERESIS_COUNTS {int(pot['hysteresis_counts'])}")
     lines.append(f"/* rail_clamp_percent = {pot['rail_clamp_percent']}, x10 to stay integer */")

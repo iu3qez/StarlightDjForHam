@@ -66,6 +66,7 @@ rest_timeout_ms = 50
 arming_count = 2
 per_tick_budget = 8
 pending_cap = 512
+touch_multiplier = 4
 
 [[global.jog.acceleration_bands]]
 multiplier = 1
@@ -641,3 +642,46 @@ def test_load_profile_is_valid_toml(tmp_path):
         raw = tomllib.load(fh)
     assert raw["global"]["device_name"] == "StarlightDjForHam"
     assert len(raw["control"]) == 14
+
+
+# ---------------------------------------------------------------------------
+# Jog touch multiplier
+# ---------------------------------------------------------------------------
+
+
+def _with_jog(data, **fields):
+    data = copy.deepcopy(data)
+    data["global"]["jog"].update(fields)
+    return data
+
+
+def test_committed_profile_header_carries_touch_multiplier():
+    data, _ = load(REPO_ROOT / "profiles.toml", REPO_ROOT / "docs" / "functions.md")
+
+    header = generate.render_header(data)
+
+    assert "#define STARLIGHT_JOG_TOUCH_MULTIPLIER 4\n" in header
+
+
+def test_missing_touch_multiplier_rejected(tmp_path):
+    profile_path, functions_path = write_valid_fixture(tmp_path)
+    data, functions = load(profile_path, functions_path)
+    data = copy.deepcopy(data)
+    del data["global"]["jog"]["touch_multiplier"]
+
+    with pytest.raises(generate.ValidationError) as exc:
+        generate.validate_layout(data, functions)
+
+    assert "touch_multiplier" in str(exc.value)
+
+
+@pytest.mark.parametrize("bad", [0, 17, 2.5, "4", True])
+def test_touch_multiplier_out_of_range_rejected(tmp_path, bad):
+    profile_path, functions_path = write_valid_fixture(tmp_path)
+    data, functions = load(profile_path, functions_path)
+    data = _with_jog(data, touch_multiplier=bad)
+
+    with pytest.raises(generate.ValidationError) as exc:
+        generate.validate_layout(data, functions)
+
+    assert "touch_multiplier" in str(exc.value)

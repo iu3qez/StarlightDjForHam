@@ -188,13 +188,15 @@ add_custom_command(TARGET starlight_probe POST_BUILD
 # ---------------------------------------------------------------------------
 # Jog touch test build (firmware/touch/): the operating drivers with
 # touch_main.c instead of main.c, and without jog_exti.c, whose EXTI9_5 and
-# EXTI15_10 handlers it replaces. Reproduces the stock touch measurement on
+# EXTI15_10 handlers it replaces, and without touch_sense.c, the operating
+# build's touch driver (PB9 on TIM4 there, on EXTI9 here). Reproduces the stock touch measurement on
 # PC14/PB9/PB14 and shows the result on the RGB base. Tooling for checking the
 # touch circuit, not an operating image. Writes starlight_touch.bin.
 # ---------------------------------------------------------------------------
 
 set(FW_TOUCH_SOURCES ${FW_SRC_SOURCES})
-list(REMOVE_ITEM FW_TOUCH_SOURCES ${FW_DIR}/src/main.c ${FW_DIR}/src/jog_exti.c)
+list(REMOVE_ITEM FW_TOUCH_SOURCES ${FW_DIR}/src/main.c ${FW_DIR}/src/jog_exti.c
+    ${FW_DIR}/src/touch_sense.c)
 
 add_executable(starlight_touch
     ${FW_TOUCH_SOURCES}
