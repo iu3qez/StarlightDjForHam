@@ -199,9 +199,60 @@ No touch IC. The electrodes are bare PCB pads silkscreened `JOG_TOUCH_DA` and
 
 PC14 is driven as a plain output and PB9 and PB14 are counted inputs, one per
 wheel, each on an EXTI line feeding a 16 bit counter. The firmware compares
-those counts against a threshold to decide "hand on the wheel". What the counts
-physically represent, most likely oscillator periods loaded by finger
-capacitance, has not been read out.
+those counts against a threshold to decide "hand on the wheel".
+
+### Stock firmware measurement cycle
+
+Read from `~/starlight/flash_lo.bin` with capstone and confirmed with the Ghidra
+decompiler (2026-12-07). Addresses are in the stock image. `ctx` = `0x20003F2C`.
+
+1. `0x080038DC` configures EXTI lines 9 (PB9, jog A) and 14 (PB14, jog B) as
+   interrupt, **rising edge only** (`EXTI_InitTypeDef.Trigger = 0x08`).
+2. `0x08003908` opens a window: PC14 high (`GPIOC->BSRR` set), the TIM2 IRQ
+   counter at byte `ctx+0x74` cleared, `ctx+0x158` bit 18 set.
+3. `EXTI9_5_IRQHandler` (`0x080031C0`) and `EXTI15_10_IRQHandler` (`0x08002FA4`)
+   increment the u16 at `ctx+0x11E` (A) or `ctx+0x128` (B) per rising edge. No
+   timestamp, no level check.
+4. `TIM2_IRQHandler` (`0x0800474C`, period 507.4 us) increments `ctx+0x74`. When
+   bit 18 is set and the count reaches 10, it drives PC14 low, clears bit 18 and
+   sends signal `0x08` to the main loop thread. Window length **5.074 ms**.
+5. The main loop (`0x080008C2`) calls `0x080041E8`, which evaluates both wheels,
+   zeroes both counters and tail-calls `0x08003908` to open the next window.
+
+`0x080041E8` keeps one 10 byte block per wheel at `ctx+0x11C + 10*j`:
+
+| Offset in block | Type | Meaning |
+|---|---|---|
+| +0 | u16 | `prev`: last count, or running maximum while stable |
+| +2 | u16 | `cnt`: rising edges in the window just closed |
+| +4 | u16 | `base`: untouched baseline |
+| +6 | s16 | `delta`: `base - cnt`, or 1 when `cnt > base` |
+| +8 | u8 | touch flag (the `param+0xB0` / `+0xBA` byte that `FUN_08003e9c` reads) |
+| +9 | u8 | stable-window counter |
+
+Per window:
+
+- If `|cnt - prev| < 32` and `cnt > 512`, the window is "stable": `prev` takes
+  the larger of the two, the stable counter increments, `delta` is forced to 0.
+  After more than 50 stable windows (about 0.26 s) `base = prev` and the
+  counter restarts. Otherwise the stable counter is cleared and `prev = cnt`.
+- Threshold: `base / 4` when `ctx+0x158` bit 8 is set, else `2 * base / 5`.
+- `delta > threshold` sets the flag. `delta == 0` clears it. Any value in
+  between keeps the previous state, which gives hysteresis.
+
+A touch therefore reads as the edge count falling by more than 40 percent (or
+25 percent) below a baseline that tracks slow drift. The 512 floor means a
+touched count is expected to stay below 512 per window, otherwise a steady
+touch would be taken as stable and clear the flag.
+
+Not read: what sets `ctx+0x158` bit 8 (it is cleared at `0x0800161E`), and the
+untouched count values.
+
+**Inferred, not measured:** PC14 high enables or powers an oscillator per pad
+whose frequency falls as finger capacitance is added. More than 512 rising
+edges per 5.074 ms window implies above about 100 kHz untouched. The oscillator
+parts have not been identified on the PCB. A scope on PB9 with PC14 high would
+confirm the frequency and the drop on touch.
 
 Because PC14 is OSC32_IN and is used as a GPIO, **no 32.768 kHz crystal is
 fitted**. That makes PC15, which is OSC32_OUT, very likely unconnected on the
