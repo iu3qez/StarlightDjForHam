@@ -66,6 +66,10 @@ DUPLICATE_BUTTON_BIT_OF = 18  # PB1
 
 RESERVED_ADC_RANK = 3  # PA5, KTD8
 
+# Night light pots, [global.light]: the two ADC ranks boot mode reads for hue
+# and level. Each must be a free ADC rank, distinct from the other.
+LIGHT_SOURCE_KEYS = ("hue_source", "level_source")
+
 # Function name that requires both an SNB and an NB row to count as covered.
 SNB_NB_FUNCTION = "SNB / NB"
 SNB_NB_SNB_VARIANT = "SNB"
@@ -383,8 +387,38 @@ def validate_layout(data: dict[str, Any], functions: list[str]) -> None:
                 f"(found variants {sorted(v for v in variants if v)})"
             )
 
+    issues.extend(_light_issues(global_section, seen_sources, pa5_reserved))
+
     if issues:
         raise ValidationError(issues)
+
+
+def _light_issues(
+    global_section: dict[str, Any], control_sources: dict[str, str], pa5_reserved: bool
+) -> list[str]:
+    """Check [global.light]: two ADC ranks, free of any [[control]] row, not
+    the reserved PA5 rank, and not the same rank."""
+    light = global_section.get("light")
+    if not isinstance(light, dict):
+        return ["[global.light] is required (hue_source and level_source)"]
+    issues: list[str] = []
+    for key in LIGHT_SOURCE_KEYS:
+        source = light.get(key)
+        adc_match = SOURCE_ADC_RANK_RE.match(source) if isinstance(source, str) else None
+        if not adc_match:
+            issues.append(f"global.light {key} {source!r} is not an ADC rank (adc_rank_1-9)")
+            continue
+        if source in control_sources:
+            issues.append(f"global.light {key} {source}: also used by a [[control]] row")
+        if int(adc_match.group(1)) == RESERVED_ADC_RANK and pa5_reserved:
+            issues.append(
+                f"global.light {key} {source}: ADC rank {RESERVED_ADC_RANK} (PA5) is reserved "
+                f"(pa5_reserved = true)"
+            )
+    hue, level = (light.get(key) for key in LIGHT_SOURCE_KEYS)
+    if hue is not None and hue == level:
+        issues.append(f"global.light hue_source and level_source are both {hue}")
+    return issues
 
 
 # ---------------------------------------------------------------------------
@@ -481,6 +515,7 @@ def render_header(data: dict[str, Any]) -> str:
     jog = g["jog"]
     pot = g["pot"]
     button = g["button"]
+    light = g["light"]
     rows = data["control"]
 
     rail_clamp_x10 = round(float(pot["rail_clamp_percent"]) * 10)
@@ -509,6 +544,10 @@ def render_header(data: dict[str, Any]) -> str:
     lines.append(f"#define STARLIGHT_POT_RAIL_CLAMP_PERCENT_X10 {rail_clamp_x10}")
     lines.append("")
     lines.append(f"#define STARLIGHT_BUTTON_DEBOUNCE_MS {int(button['debounce_ms'])}")
+    lines.append("")
+    lines.append("/* Night light pots: stock ADC rank 1-9, as source_index below. */")
+    lines.append(f"#define STARLIGHT_LIGHT_HUE_RANK {_parse_source(light['hue_source'])[1]}")
+    lines.append(f"#define STARLIGHT_LIGHT_LEVEL_RANK {_parse_source(light['level_source'])[1]}")
     lines.append("")
     lines.append("typedef struct {")
     lines.append("    uint8_t multiplier;")

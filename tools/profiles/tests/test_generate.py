@@ -87,6 +87,10 @@ rail_clamp_percent = 1.5
 [global.button]
 debounce_ms = 20
 
+[global.light]
+hue_source = "adc_rank_8"
+level_source = "adc_rank_9"
+
 [[control]]
 source = "jog_a"
 label = "provisional"
@@ -347,6 +351,85 @@ def test_pot_on_adc_rank_3_rejected_while_pa5_reserved(tmp_path):
         generate.validate_layout(data, functions)
 
     assert "adc_rank_3" in str(exc.value) or "PA5" in str(exc.value)
+
+
+# ---------------------------------------------------------------------------
+# Night light pot sources
+# ---------------------------------------------------------------------------
+
+
+def _with_light(data, **fields):
+    data = copy.deepcopy(data)
+    data["global"]["light"].update(fields)
+    return data
+
+
+def test_committed_profile_header_carries_light_ranks(tmp_path):
+    data, _ = load(REPO_ROOT / "profiles.toml", REPO_ROOT / "docs" / "functions.md")
+
+    header = generate.render_header(data)
+
+    assert "#define STARLIGHT_LIGHT_HUE_RANK 8\n" in header
+    assert "#define STARLIGHT_LIGHT_LEVEL_RANK 9\n" in header
+
+
+def test_light_source_used_by_a_control_rejected(tmp_path):
+    profile_path, functions_path = write_valid_fixture(tmp_path)
+    data, functions = load(profile_path, functions_path)
+    data = _with_light(data, hue_source="adc_rank_1")
+
+    with pytest.raises(generate.ValidationError) as exc:
+        generate.validate_layout(data, functions)
+
+    assert "adc_rank_1" in str(exc.value)
+    assert "hue_source" in str(exc.value)
+
+
+def test_light_source_on_reserved_pa5_rank_rejected(tmp_path):
+    profile_path, functions_path = write_valid_fixture(tmp_path)
+    data, functions = load(profile_path, functions_path)
+    data = _with_light(data, level_source="adc_rank_3")
+
+    with pytest.raises(generate.ValidationError) as exc:
+        generate.validate_layout(data, functions)
+
+    assert "level_source" in str(exc.value)
+    assert "PA5" in str(exc.value)
+
+
+def test_equal_light_sources_rejected(tmp_path):
+    profile_path, functions_path = write_valid_fixture(tmp_path)
+    data, functions = load(profile_path, functions_path)
+    data = _with_light(data, level_source="adc_rank_8")
+
+    with pytest.raises(generate.ValidationError) as exc:
+        generate.validate_layout(data, functions)
+
+    assert "adc_rank_8" in str(exc.value)
+
+
+@pytest.mark.parametrize("bad", ["button_bit_4", "jog_a", "adc_rank_0", "adc_rank_10", "rank_8"])
+def test_light_source_that_is_not_an_adc_rank_rejected(tmp_path, bad):
+    profile_path, functions_path = write_valid_fixture(tmp_path)
+    data, functions = load(profile_path, functions_path)
+    data = _with_light(data, hue_source=bad)
+
+    with pytest.raises(generate.ValidationError) as exc:
+        generate.validate_layout(data, functions)
+
+    assert bad in str(exc.value)
+
+
+def test_missing_light_table_rejected(tmp_path):
+    profile_path, functions_path = write_valid_fixture(tmp_path)
+    data, functions = load(profile_path, functions_path)
+    data = copy.deepcopy(data)
+    del data["global"]["light"]
+
+    with pytest.raises(generate.ValidationError) as exc:
+        generate.validate_layout(data, functions)
+
+    assert "global.light" in str(exc.value)
 
 
 # ---------------------------------------------------------------------------

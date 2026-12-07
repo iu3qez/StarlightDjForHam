@@ -53,6 +53,10 @@ rail_clamp_percent = 1.5
 [global.button]
 debounce_ms = 20
 
+[global.light]
+hue_source = "adc_rank_8"
+level_source = "adc_rank_9"
+
 [[control]]
 source = "jog_a"
 function = "VFO"

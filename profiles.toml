@@ -60,6 +60,14 @@ rail_clamp_percent = 1.5    # KTD8: bottom/top 1.5% of raw travel clamp to 0 / 1
 [global.button]
 debounce_ms = 20            # KTD9: symmetric 20 ms debounce.
 
+# Night light: the two pots boot mode reads for the base light (hold any
+# button at plug-in to enter it). Both must be ADC ranks with no [[control]]
+# row. Verified on the console 2026-12-07: rank 8 (PA0) is the left
+# Bass/Filter deck knob and rank 9 (PA2) the right one.
+[global.light]
+hue_source = "adc_rank_8"    # left Bass/Filter knob: lower 92% of travel sweeps the hue, the top 8% is white
+level_source = "adc_rank_9"  # right Bass/Filter knob: fully down is off
+
 # --- Jogs ------------------------------------------------------------------
 # desk_wheel_bands (R15): deskHPSDR reads the relative CC value in bands. A
 # value of 127 is one step right (+1), 1 is one step left (-1). Every other

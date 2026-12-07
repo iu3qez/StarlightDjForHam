@@ -1,5 +1,6 @@
 /*
  * Linker script for the STM32F401RC: 256 KB flash, 64 KB SRAM (KTD5).
+ * Only the first 64 KB of flash are used: the image and the setting sector.
  * The same image also fits the RE part (512 KB flash, 96 KB SRAM).
  * Symbol names match startup_stm32f401xc.s from cmsis-device-f4:
  * _sidata, _sdata, _edata, _sbss, _ebss, _estack.
@@ -7,11 +8,21 @@
 
 ENTRY(Reset_Handler)
 
+/*
+ * FLASH is sectors 0-2 (3 x 16 KB). Sector 3 is SETTINGS, the night light
+ * record log written by firmware/src/flash_store.c. An image that grows past
+ * 48 KB fails the link instead of overlapping it. Sectors 4 and up stay
+ * unused.
+ */
 MEMORY
 {
-    FLASH (rx)  : ORIGIN = 0x08000000, LENGTH = 256K
-    RAM   (rwx) : ORIGIN = 0x20000000, LENGTH = 64K
+    FLASH    (rx)  : ORIGIN = 0x08000000, LENGTH = 48K
+    SETTINGS (r)   : ORIGIN = 0x0800C000, LENGTH = 16K
+    RAM      (rwx) : ORIGIN = 0x20000000, LENGTH = 64K
 }
+
+__settings_start = ORIGIN(SETTINGS);
+__settings_end   = ORIGIN(SETTINGS) + LENGTH(SETTINGS);
 
 /*
  * Explicit program headers. Without them, the writable .init_array and

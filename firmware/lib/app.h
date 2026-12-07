@@ -25,6 +25,7 @@
 #include "debounce.h"
 #include "jog_accel.h"
 #include "jog_filter.h"
+#include "light_boot.h"
 #include "midi_queue.h"
 #include "pot_filter.h"
 
@@ -72,6 +73,11 @@ typedef struct {
 /* midi_queue configuration from the control table: jog CC numbers, channel,
  * pending cap and per-tick budget. On the target it goes to usb_init(). */
 void app_queue_config(midi_queue_config_t *out);
+
+/* light_boot configuration from the control table: the hue and level pot
+ * ranks, the debounce time as the poll count, and the pot hysteresis and rail
+ * band. */
+void app_light_config(light_boot_config_t *out);
 
 /* Builds every module configuration from the control table. The queue must
  * already be initialised with app_queue_config(); app_init() does not reset

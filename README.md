@@ -7,8 +7,9 @@ panel for openHPSDR software: [Thetis](https://github.com/ramdor/Thetis) and
 
 The console becomes a class-compliant USB MIDI device named
 `StarlightDjForHam` (USB `1209:0001`). It needs no driver on macOS, Linux or
-Windows. The stock DJ functions, the built-in sound card and the lighting are
-not part of this firmware.
+Windows. The stock DJ functions, the built-in sound card and the stock lighting
+effects are not part of this firmware. The base lighting is a steady night
+light instead.
 
 ## Controls
 
@@ -51,6 +52,33 @@ debounce.
 
 The console sends nothing while no control is touched.
 
+## Night light
+
+Both RGB zones in the base show one steady light, so the controls can be
+found in a dark room. The light is on while the host has the console connected
+and awake, and off while the host sleeps. With no stored setting it is dim
+white.
+
+To change it:
+
+1. Hold any button except Bass/Filter while plugging the console in, and keep
+   holding it until the light comes on. Bass/Filter at plug-in starts the DFU
+   bootloader instead.
+2. Turn the left Bass/Filter knob to choose the colour. The lower 92 % of its
+   travel sweeps red, yellow, green, cyan, blue and magenta. The top 8 % is
+   white.
+3. Turn the right Bass/Filter knob to set the level. Fully down is off.
+4. Release the button, then press the same button again. The console stores
+   the setting and works as a MIDI controller from then on, without a replug.
+
+A pot changes the light only after it has been turned a little, so the stored
+light shows until a pot is touched. Nothing is sent over MIDI in this mode,
+and the held button sends nothing after it either. Unplugging before step 4
+keeps the previous setting.
+
+Neither knob has a MIDI function. The left Bass/Filter knob is ADC rank 8
+(PA0) and the right one is rank 9 (PA2), verified on the console on 2026-12-07.
+
 ## Host setup
 
 [docs/host-setup.md](docs/host-setup.md) has the full procedure for both hosts.
@@ -77,7 +105,7 @@ cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=cmake/arm-none-eabi.cmake \
 cmake --build build
 ```
 
-The image is `build/starlight.bin`, about 16 KB.
+The image is `build/starlight.bin`, about 18 KB.
 
 ## Flashing
 
@@ -92,7 +120,14 @@ dfu-util -a 0 -s 0x08000000:0x20000 -U stock_backup.bin
 dfu-util -a 0 -s 0x08000000:leave -D build/starlight.bin
 ```
 
-To go back to the stock firmware, enter DFU the same way and write the backup:
+The night light setting lives in flash sector 3 (`0x0800C000`, 16 KB), above
+the image. Writing `build/starlight.bin` again should keep it: dfu-util erases
+only the sectors an image covers. That is read in the dfu-util source, not yet
+tested on this console.
+
+To go back to the stock firmware, enter DFU the same way and write the backup.
+This also erases the night light setting, so the next custom flash starts
+with dim white:
 
 ```bash
 dfu-util -a 0 -s 0x08000000:leave -D stock_backup.bin
@@ -102,7 +137,8 @@ dfu-util -a 0 -s 0x08000000:leave -D stock_backup.bin
 
 - Only the controls listed above send messages. The other pots, faders and
   buttons are not assigned.
-- The base lighting stays off, and the console has no audio interface.
+- The console has no audio interface.
+- Only the base lighting is driven. The button LEDs stay off.
 - The hardware notes in [docs/hardware.md](docs/hardware.md) separate what was
   measured from what was inferred. Read them before modifying the console.
 
