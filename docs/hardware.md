@@ -246,6 +246,40 @@ output data: the stock poll also sends a 3-phase output mask from the table
 at `0x0800a1e6` (`0xFF00`, `0x00FF`, `0xFF00`). The expander chain therefore
 also drives outputs; what those outputs drive has not been traced.
 
+**Verified 2026-12-07 with the LED probe build** (`firmware/probe/`,
+`tools/led_probe.py`, log `~/starlight/captures/led_probe_20261207.jsonl`):
+
+- The input side is a shift-register chain, not an MCP23S17. An MCP23S17
+  read (`0x41`, register, dummy; 8-bit frames, MSB first) returned `FF FF FF`
+  with no button held and `DF FF FF` with one held: the button shows in the
+  first byte, while the opcode is clocked, and the data byte stays `FF`. An
+  MCP23S17 does not drive MISO during the opcode byte. The behaviour fits a
+  parallel-in shift register such as the 74HC165. The part number is still
+  not read.
+- The output side is a 32-bit word, word 0 in bits 0-15 and word 1 in bits
+  16-31 of the two 16-bit LSB-first frames, latched on the chip select edge.
+  One bit lights one button LED, steadily, active high; no multiplexing is
+  needed. The stock 3-phase cycle is therefore not required to light them.
+
+| Output bit | LED | Output bit | LED |
+|---|---|---|---|
+| 8 | right pad 2 | 20 | right headphone cue |
+| 9 | right pad 1 | 21 | right vinyl |
+| 10 | right play/pause | 22 | right hot cue |
+| 11 | right cue | 24 | left pad 3 |
+| 12 | right sync | 25 | left pad 4 |
+| 13 | right pad 4 | 26 | left sync |
+| 14 | right pad 3 | 27 | left cue |
+| 15 | right loop | 28 | left play/pause |
+| 16 | left hot cue | 29 | left pad 1 |
+| 17 | left headphone cue | 30 | left pad 2 |
+| 18 | Bass/Filter | 31 | left loop |
+
+Bits 0-7, 19 and 23 lit nothing, alone or added to all the others. The left
+vinyl / SHIFT button has no LED on this chain. The stock start-up words
+`{0x0000, 0x0041}` set bits 16 and 22, the two hot cue LEDs; the operating
+firmware sends the same words, so both hot cue LEDs are lit while it runs.
+
 Risk, unverified until hardware test: if those outputs gate part of the
 button matrix, some buttons may not read correctly with firmware that omits
 the output phase. **Closed 2026-12-07:** with the StarlightDjForHam firmware
@@ -444,7 +478,8 @@ Dropping the audio codec adds the ten codec pins listed above.
 2. Decoded jog counts per revolution, measured over 10 slow turns.
 3. MCU marking under the paint pen: RC or RE.
 4. `J_DEBUG` pad count and pinout.
-5. Part number of the SPI input expander.
+5. Part number of the SPI shift registers. Behaviour verified 2026-12-07
+   (shift-register chain, not an MCP23S17); the marking is still not read.
 6. Whether PB11 and PC15 are really unconnected.
 7. ~~Which physical control sits on each ADC rank.~~ Closed 2026-12-07, see
    "Control map".

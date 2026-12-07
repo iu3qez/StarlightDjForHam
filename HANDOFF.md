@@ -65,14 +65,22 @@ Read `STRATEGY.md` first, then `CLAUDE.md` for build, test and flash commands, t
 - The three review duplications are shared now (`pot_filter_rail_band()`,
   `debounce_bus_fault()`, `firmware/src/gpio_pin.h`). Host tests pass. The image is 18172 B
   but not byte-identical to `6dcbb35`: `gpio_pin_mode()` writes MODER last. Not flashed yet.
+- Button LEDs mapped with the LED probe build (`firmware/probe/`, `tools/led_probe.py`): the
+  SPI1 chain is shift registers, not an MCP23S17, and 22 button LEDs sit on output bits 8-18,
+  20-22 and 24-31, one bit each, static, active high (`docs/hardware.md`, "Buttons"). Probe
+  flashed and reverted with matching backups and read-backs
+  (`~/starlight/readback_pre_probe_20261207_185003.bin`,
+  `readback_pre_restore2_20261207_190051.bin`). The console runs `6dcbb35` again.
 
 ## Next actions
 
 1. **Revise the layout against the control map.** The nine buttons sit on the left deck
    plus right pad 4, and CW WPM sits on the master volume knob: both were placeholders.
    `docs/hardware.md` now names every control, so the functions can go where they belong.
-2. **Lighting later stages** per `STRATEGY.md`: radio or console state on the LEDs, then the
-   button LEDs once `~/starlight` has traced the expander output bits.
+2. **Lighting later stages** per `STRATEGY.md`. The button LED bits are now known, so the
+   firmware can drive them. Console state (SHIFT, layer, boot mode) needs no host. Radio
+   state needs CAT: deskHPSDR opens no MIDI output, and Thetis sends MIDI only to a device
+   named "CMD PL-1" (`Midi2Cat/MidiMessageManager.cs:94-121`, commit `852bf0e`).
 
 ## Tooling
 
