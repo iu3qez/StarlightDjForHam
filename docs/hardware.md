@@ -245,14 +245,43 @@ A touch therefore reads as the edge count falling by more than 40 percent (or
 touched count is expected to stay below 512 per window, otherwise a steady
 touch would be taken as stable and clear the flag.
 
-Not read: what sets `ctx+0x158` bit 8 (it is cleared at `0x0800161E`), and the
-untouched count values.
+Not read: what sets `ctx+0x158` bit 8 (it is cleared at `0x0800161E`).
 
-**Inferred, not measured:** PC14 high enables or powers an oscillator per pad
-whose frequency falls as finger capacitance is added. More than 512 rising
-edges per 5.074 ms window implies above about 100 kHz untouched. The oscillator
-parts have not been identified on the PCB. A scope on PB9 with PC14 high would
-confirm the frequency and the drop on touch.
+### Measured counts (verified 2026-12-07, this console)
+
+The touch test build (`firmware/touch/`, same cycle as above, 100 us gap with
+PC14 low between windows) reported the rising edges per 5.074 ms window over
+MIDI. Logs: `~/starlight/touch.log` and `touch2.log`, about 290 reports per
+wheel each.
+
+| Wheel | Untouched | Hand on top (counts below 800) | Hand, count / baseline |
+|---|---|---|---|
+| Jog A (PB9) | 801-998 | 417-796 | 0.40-0.85, run 2 spread over 0.50-0.80 |
+| Jog B (PB14) | 822-1105 | 478-798 | 0.40-0.85, mostly 0.45-0.60 |
+
+Untouched windows sit at 0.95-1.00 x baseline in about 98 percent of reports;
+the few at 0.85-0.90 are at approach or release. An edge source runs on both
+inputs with PC14 high, at about 165-220 kHz untouched, and a hand roughly
+halves it. Jog A drops less than jog B for the same contact, more so in the
+middle of the jog top. The owner has a label stuck on that jog and takes it to
+be the cause (observation 2026-12-07, not tested by removing the label).
+
+The stock rule does not fit these numbers. Touched counts straddle its fixed
+512 floor, so a held touch above 512 read as stable and cleared the flag (jog
+A, run 1: 59 of 115 touched windows). Its 40 percent drop also misses light
+contact at 0.60-0.85 x baseline. `firmware/lib/touch.c` therefore uses two
+levels: set below 0.8 x base, clear above 0.9 x base. The stable floor is the
+set level while untouched and the release level while touched. Whether the
+stock firmware drops touches the same way on this console has not been tested.
+
+With the two-level rule (`~/starlight/touch3.log`): every window below 0.8 x
+base set the flag (jog A 113, jog B 39), every window in 0.8-0.9 held it, no
+window above 0.9 set it, and untouched windows stayed at or above 0.91 x base.
+No held touch dropped out.
+
+**Inferred, not measured:** the edge source is an oscillator per pad, powered
+or enabled by PC14, whose frequency falls with finger capacitance. The parts
+have not been identified on the PCB and the waveform has not been scoped.
 
 Because PC14 is OSC32_IN and is used as a GPIO, **no 32.768 kHz crystal is
 fitted**. That makes PC15, which is OSC32_OUT, very likely unconnected on the

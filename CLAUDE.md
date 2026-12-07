@@ -46,6 +46,7 @@ requirements and decisions behind this build.
 | `tools/button_id.py` | asks for one control at a time and records the MIDI it sends |
 | `tools/profiles/identify/` | layout that maps every free source, for identifying controls |
 | `firmware/probe/`, `tools/led_probe.py` | LED probe build (`starlight_probe.bin`) and its host script: drive the SPI1 outputs, map button LEDs |
+| `firmware/touch/` | jog touch test build (`starlight_touch.bin`): stock touch measurement on PC14/PB9/PB14, result on the RGB base and as SysEx |
 
 Compound Engineering artifacts (`solutions/`, `plans/`, `ideation/`) also resolve under
 `docs/`, which is why that directory is plural while the project's own notes live beside
@@ -77,7 +78,7 @@ The flash image is `build/starlight.bin`. The firmware has no DFU code: Bass/Fil
 plug reaches the ROM bootloader through BOOT0 in hardware (verified 2026-12-06), so every
 image is recoverable.
 
-Host tests (firmware logic, Unity, 13 suites):
+Host tests (firmware logic, Unity, 14 suites):
 
 ```bash
 cmake -S . -B build-host -DSTARLIGHT_HOST_TESTS=ON -G Ninja
