@@ -110,7 +110,7 @@ The image is `build/starlight.bin`, about 18 KB.
 ## Flashing
 
 The console has the ST ROM DFU bootloader. Hold **Bass/Filter** while
-plugging the console in, and check that `dfu-util -l` lists `0483:df11`. This
+plugging the console in, pressed before the cable goes in, and check that `dfu-util -l` lists `0483:df11`. This
 works whatever is in flash, so the console can always be recovered.
 
 Back up the stock firmware first. It is not distributed with this project.

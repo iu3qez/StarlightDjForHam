@@ -21,21 +21,25 @@ video stills of a different console of the same revision.
 
 ## MCU
 
-`U2`, **STM32F401RxT6**, LQFP64. The package is confirmed from photographs, the
-exact part number is not: the marking is covered by a QC paint pen mark in red
+`U2`, **STM32F401RCT6**, LQFP64. The package is confirmed from photographs. The
+part number is inferred, not read: the marking is covered by a QC paint pen mark in red
 and yellow. Isopropyl alcohol on a cotton bud normally lifts it without
 damaging the laser marking. Avoid acetone near the silkscreen.
 
-RC (256 KB flash) versus RE (512 KB) is **still open**. The stock firmware is
-96 KB and sits at the bottom of flash, so an RE part reads `0xFF` across its
-upper half exactly like an RC part. Three ways to settle it:
+**RC, 256 KB flash: inferred** from two observations, 2026-12-07.
 
-1. Remove the paint pen and read the marking.
-2. Read the flash size register at `0x1FFF7A22`, 16 bit, value in KB. Trivial
-   over SWD. Worth one attempt over DFU first, which may refuse the address:
-   `dfu-util -a 0 -s 0x1FFF7A22:2 -U /tmp/flashsize.bin`
-3. `DBGMCU_IDCODE` at `0xE0042000` over SWD gives the family only
-   (F401 = `0x423`), not the size.
+- The ROM DFU bootloader reports `@Internal Flash /0x08000000/04*016Kg,01*064Kg,01*128Kg`,
+  256 KB. That is the F401xB/xC layout (device ID `0x423`). An xD/xE part
+  (`0x433`, 512 KB) reports more sectors, so RE is ruled out.
+- On 2026-09-17, `0x08020000-0x0803FFFF` was readable over DFU
+  (`~/starlight/starlight_full.bin`, 262144 B, all `0xFF` in the upper half). An
+  xB part has 128 KB, so xB is ruled out.
+
+Not read directly. To confirm: read the flash size register `F_SIZE` at
+`0x1FFF7A22` (16 bit, KB), over SWD or by one DFU attempt that the bootloader may
+refuse (`dfu-util -a 0 -s 0x1FFF7A22:2 -U fsize.bin`), or remove the paint pen
+and read the marking. `DBGMCU_IDCODE` at `0xE0042000` gives the device ID
+(`0x423` for xB/xC, `0x433` for xD/xE, RM0368), not the exact size.
 
 ## Clock tree (verified)
 

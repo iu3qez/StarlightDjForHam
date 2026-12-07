@@ -121,7 +121,7 @@ USB second.
 ## The target, in one paragraph
 
 A Hercules DJControl Starlight, board revision `(C) 2022 DJC STARLIGHT`, built on an
-STM32F401RxT6 in LQFP64 at 84 MHz from an 8 MHz crystal. Nine potentiometers on ADC1 with
+STM32F401RC (256 KB flash, inferred 2026-12-07, see `docs/hardware.md`) in LQFP64 at 84 MHz from an 8 MHz crystal. Nine potentiometers on ADC1 with
 DMA, two optical jog wheels decoded 4x through four EXTI lines, 16 buttons behind an SPI
 input expander plus 7 on direct GPIO, two RGB zones on TIM1 and TIM3, and an I2S audio
 codec this project plans to drop. Read protection is at level 0 and the ST ROM DFU
@@ -132,8 +132,9 @@ detail and marks every claim as verified, inferred or unconfirmed.
 
 These commands run from `~/starlight`, not from this repository.
 
-Enter DFU by holding **Bass/Filter while plugging the console in**. Confirm with
-`dfu-util -l`, which should show `0483:df11`.
+Enter DFU by holding **Bass/Filter while plugging the console in**. Press it before the
+cable touches the socket: pressed after, the console boots the firmware in flash. Confirm
+with `dfu-util -l`, which should show `0483:df11`.
 
 ```bash
 dfu-util -a 0 -s 0x08000000:0x20000 -U dump.bin

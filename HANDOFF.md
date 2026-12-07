@@ -35,8 +35,8 @@ Read `STRATEGY.md` first, then `CLAUDE.md` for build, test and flash commands, t
 ## Measured on 2026-12-07
 
 - Flash size: the ROM bootloader reports `@Internal Flash /0x08000000/04*016Kg,01*064Kg,01*128Kg`,
-  256 KB. The part is an STM32F401RC. This closes the RC versus RE question in
-  `docs/hardware.md`, which still says it is open.
+  256 KB, which rules out RE. With the readable upper 128 KB from 2026-09-17 this makes
+  the part an STM32F401RC, inferred, not read from `F_SIZE`. `docs/hardware.md` now says so.
 - ADC rank 8 (PA0) is the left Bass/Filter deck knob, rank 9 (PA2) the right one.
 - Pre-flash backup `~/starlight/readback_pre_night_20261207_090531.bin` matched the
   expected image. The 18172 B read-back matched the build. Sector 3 was erased before
@@ -55,18 +55,17 @@ Read `STRATEGY.md` first, then `CLAUDE.md` for build, test and flash commands, t
    - AE6: put the host to sleep, the base goes dark, and lights again on wake.
    - After leaving boot mode, move a mapped control (Transmit power pot) and capture MIDI.
 2. **Record the 2026-12-07 measurements in `~/starlight/HANDOFF.md`**, the log that is
-   authoritative on hardware: flash size RC, ranks 8 and 9.
-3. **Update `docs/hardware.md`**: mark the flash size as measured (RC, 256 KB).
-4. **Stuck button bit at plug-in** (review residual risk): a bit that reads pressed from
+   authoritative on hardware: flash size RC (inferred), ranks 8 and 9.
+3. **Stuck button bit at plug-in** (review residual risk): a bit that reads pressed from
    reset would enter boot mode on every plug-in. The 15 s idle capture of 2026-12-06 cannot
    rule it out, because debounce suppresses a bit held at mount.
-5. **Review follow-ups outside the night light diff**: three duplications can only be
+4. **Review follow-ups outside the night light diff**: three duplications can only be
    shared by editing other files. The rail band arithmetic (`pot_filter.c` and `light.c`),
    the expander bus-fault check (`debounce.h` and `light_boot.c`), and GPIO bit setting
    (`buttons.c` and `led_pwm.c`).
-6. **Match the physical buttons to image bits 0-8.** All nine are still provisional in
+5. **Match the physical buttons to image bits 0-8.** All nine are still provisional in
    `profiles.toml`. The press order from 2026-12-06 is in `~/starlight/HANDOFF.md`.
-7. **Lighting later stages** per `STRATEGY.md`: radio or console state on the LEDs, then the
+6. **Lighting later stages** per `STRATEGY.md`: radio or console state on the LEDs, then the
    button LEDs once `~/starlight` has traced the expander output bits.
 
 ## Tooling
