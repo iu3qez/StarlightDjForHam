@@ -42,12 +42,12 @@ Read `STRATEGY.md` first, then `CLAUDE.md` for build, test and flash commands, t
   expected image. The 18172 B read-back matched the build. Sector 3 was erased before
   first use. Bass/Filter + plug still reaches DFU with the new image.
 - AE1 to AE6 of the night light plan all pass. MIDI captures for AE5:
-  `~/starlight/capture_night_ae5_20261207_090704.log` and
-  `capture_night_store_20261207_090824.log`, 0 messages each.
+  `~/starlight/captures/capture_night_ae5_20261207_090704.log` and
+  `captures/capture_night_store_20261207_090824.log`, 0 messages each.
 - AE4: level 0 stored, the base stayed dark after a plain replug.
-- MIDI after leaving boot mode: `~/starlight/capture_ae4_midi_20261207.log`, 2711 CC on
+- MIDI after leaving boot mode: `~/starlight/captures/capture_ae4_midi_20261207.log`, 2711 CC on
   channel 1. CC 1 (jog_a) 1001, CC 2 (jog_b) 777, CC 3 (rank 1) 244, CC 4 (rank 2) 370,
-  CC 5 (rank 4) 319. No CC 10-18, so the exit press did not leak as a button message.
+  CC 5 (rank 4) 319. No note messages, so the exit press did not leak as a button note.
 - AE6: `pmset -g log` shows Sleep at 09:22:12 and Wake at 09:22:18. The base went dark
   and lit again on wake, and the console was enumerated afterwards. The console is behind
   two hubs: whether it saw a bus suspend or a VBUS cut is not measured. A first attempt
@@ -58,18 +58,16 @@ Read `STRATEGY.md` first, then `CLAUDE.md` for build, test and flash commands, t
 
 ## Next actions
 
-1. **Record the 2026-12-07 measurements in `~/starlight/HANDOFF.md`**, the log that is
-   authoritative on hardware: flash size RC (inferred), ranks 8 and 9.
-2. **Stuck button bit at plug-in** (review residual risk): a bit that reads pressed from
+1. **Stuck button bit at plug-in** (review residual risk): a bit that reads pressed from
    reset would enter boot mode on every plug-in. The 15 s idle capture of 2026-12-06 cannot
    rule it out, because debounce suppresses a bit held at mount.
-3. **Review follow-ups outside the night light diff**: three duplications can only be
+2. **Review follow-ups outside the night light diff**: three duplications can only be
    shared by editing other files. The rail band arithmetic (`pot_filter.c` and `light.c`),
    the expander bus-fault check (`debounce.h` and `light_boot.c`), and GPIO bit setting
    (`buttons.c` and `led_pwm.c`).
-4. **Match the physical buttons to image bits 0-8.** All nine are still provisional in
+3. **Match the physical buttons to image bits 0-8.** All nine are still provisional in
    `profiles.toml`. The press order from 2026-12-06 is in `~/starlight/HANDOFF.md`.
-5. **Lighting later stages** per `STRATEGY.md`: radio or console state on the LEDs, then the
+4. **Lighting later stages** per `STRATEGY.md`: radio or console state on the LEDs, then the
    button LEDs once `~/starlight` has traced the expander output bits.
 
 ## Tooling
