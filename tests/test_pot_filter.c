@@ -71,6 +71,14 @@ static void test_clamp_limits_from_config(void)
     TEST_ASSERT_EQUAL_UINT8(58, pot_filter_value(&f, 30000u)); /* 30000 >> 9 */
 }
 
+static void test_rail_band_width(void)
+{
+    TEST_ASSERT_EQUAL_UINT16(CLAMP_LOW, pot_filter_rail_band(15u));
+    TEST_ASSERT_EQUAL_UINT16(0u, pot_filter_rail_band(0u));
+    TEST_ASSERT_EQUAL_UINT16(6552u, pot_filter_rail_band(100u)); /* 10 % */
+    TEST_ASSERT_EQUAL_UINT16(POT_FILTER_RAW_MAX, pot_filter_rail_band(1000u));
+}
+
 static void test_wander_100_emits_nothing_after_first_send(void)
 {
     feed(RANK1, 30000u); /* baseline */
@@ -242,6 +250,7 @@ int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_clamp_limits_from_config);
+    RUN_TEST(test_rail_band_width);
     RUN_TEST(test_wander_100_emits_nothing_after_first_send);
     RUN_TEST(test_sweep_emits_0_to_127_rising);
     RUN_TEST(test_bottom_band_emits_0_with_noise_above_0);

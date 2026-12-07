@@ -56,6 +56,15 @@ typedef struct {
     pot_filter_rank_t rank[POT_FILTER_RANK_COUNT];
 } pot_filter_t;
 
+/* Width of one rail band in raw counts: POT_FILTER_RAW_MAX x rail_clamp_x10 /
+ * 1000. The bottom band is raw <= width, the top band is raw >= RAW_MAX - width.
+ * 65520 x 15 / 1000 = 982, so the bands are raw <= 982 and raw >= 64538. Shared
+ * with light.c, so the night light level pot has the same end stops. */
+static inline uint16_t pot_filter_rail_band(uint16_t rail_clamp_x10)
+{
+    return (uint16_t)((uint32_t)POT_FILTER_RAW_MAX * rail_clamp_x10 / 1000u);
+}
+
 /* Starts inactive. */
 void pot_filter_init(pot_filter_t *f, const pot_filter_config_t *cfg);
 

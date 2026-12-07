@@ -17,8 +17,7 @@ uint16_t light_hue_from_raw(uint16_t raw)
 
 uint8_t light_level_from_raw(uint16_t raw, uint16_t rail_clamp_x10)
 {
-    /* Same band arithmetic as pot_filter_init(). */
-    const uint32_t band = (uint32_t)POT_FILTER_RAW_MAX * rail_clamp_x10 / 1000u;
+    const uint32_t band = pot_filter_rail_band(rail_clamp_x10);
     const uint32_t low = band;
     const uint32_t high = POT_FILTER_RAW_MAX - band;
     if (raw <= low) {
