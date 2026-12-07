@@ -5,6 +5,7 @@
 #include "jog_ring.h"
 #include "quadrature.h"
 #include "stm32f4xx.h"
+#include "touch_sense.h"
 
 #define PIN_A_A 2u  /* PD2 */
 #define PIN_A_B 11u /* PC11 */
@@ -50,16 +51,20 @@ void EXTI9_5_IRQHandler(void)
     }
 }
 
-/* Shared vector: line 11 is jog A phase B, line 10 is jog B phase B. */
+/* Shared vector: line 11 is jog A phase B, line 10 is jog B phase B, line 14
+ * is the jog B touch input (PB14), counted for touch_sense.c. */
 void EXTI15_10_IRQHandler(void)
 {
-    uint32_t pr = EXTI->PR & (EXTI_PR_PR10 | EXTI_PR_PR11);
+    uint32_t pr = EXTI->PR & (EXTI_PR_PR10 | EXTI_PR_PR11 | EXTI_PR_PR14);
     EXTI->PR = pr;
     if ((pr & EXTI_PR_PR11) != 0u) {
         wheel_edge(JOG_EXTI_WHEEL_A);
     }
     if ((pr & EXTI_PR_PR10) != 0u) {
         wheel_edge(JOG_EXTI_WHEEL_B);
+    }
+    if ((pr & EXTI_PR_PR14) != 0u) {
+        touch_sense_count_b();
     }
 }
 

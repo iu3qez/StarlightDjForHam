@@ -21,10 +21,14 @@ Firmware and host tooling for step 1 (clean MIDI, one flat layout) exist. `firmw
 holds the hardware-independent modules (quadrature decode, jog rest rule and
 acceleration, pot filter, debounce, MIDI queue, boot decision, `app.c`, and the night
 light: `light.c` colour maths, `light_store.c` setting record log, `light_boot.c` boot
-mode); `firmware/src/` holds the STM32F401 drivers (boot, clock, USB descriptors, ADC,
+mode, and the jog touch: `touch.c` decision rule, `touch_cycle.c` window timing);
+`firmware/src/` holds the STM32F401 drivers (boot, clock, USB descriptors, ADC,
 EXTI jog, SPI1/GPIO buttons, `led_pwm.c` TIM1/TIM3 base lighting, `flash_store.c`
-sector 3 erase and program) and `main.c`. The night light plan is
-`docs/plans/2026-12-07-0013-feat-rgb-night-light-plan.md`. `profiles.toml` is the single layout description; `tools/profiles/generate.py`
+sector 3 erase and program, `touch_sense.c` PC14 touch drive and edge counts, TIM4 for
+PB9 and EXTI14 for PB14) and `main.c`. The night light plan is
+`docs/plans/2026-12-07-0013-feat-rgb-night-light-plan.md`; the touch-selected jog speed
+plan (a hand on the jog top multiplies the jog speed by `touch_multiplier`) is
+`docs/plans/2026-12-07-1950-feat-touch-jog-speed-plan.md`. `profiles.toml` is the single layout description; `tools/profiles/generate.py`
 turns it into the firmware control table, the coverage report and the JSON other tools
 consume; `tools/profiles/thetis_m2c.py` and `tools/deskhpsdr_inject.py` produce the host
 mapping files. See `docs/host-setup.md` for how to load those into deskHPSDR and Thetis,
@@ -46,6 +50,7 @@ requirements and decisions behind this build.
 | `tools/button_id.py` | asks for one control at a time and records the MIDI it sends |
 | `tools/profiles/identify/` | layout that maps every free source, for identifying controls |
 | `firmware/probe/`, `tools/led_probe.py` | LED probe build (`starlight_probe.bin`) and its host script: drive the SPI1 outputs, map button LEDs |
+| `firmware/touch/` | jog touch test build (`starlight_touch.bin`): stock touch measurement on PC14/PB9/PB14, result on the RGB base and as SysEx |
 
 Compound Engineering artifacts (`solutions/`, `plans/`, `ideation/`) also resolve under
 `docs/`, which is why that directory is plural while the project's own notes live beside
@@ -77,7 +82,7 @@ The flash image is `build/starlight.bin`. The firmware has no DFU code: Bass/Fil
 plug reaches the ROM bootloader through BOOT0 in hardware (verified 2026-12-06), so every
 image is recoverable.
 
-Host tests (firmware logic, Unity, 13 suites):
+Host tests (firmware logic, Unity, 15 suites):
 
 ```bash
 cmake -S . -B build-host -DSTARLIGHT_HOST_TESTS=ON -G Ninja
@@ -85,7 +90,7 @@ cmake --build build-host
 ctest --test-dir build-host
 ```
 
-Tool tests (generator, Thetis writer, deskHPSDR injector, button_id, led_probe, 89 tests):
+Tool tests (generator, Thetis writer, deskHPSDR injector, button_id, led_probe, 96 tests):
 
 ```bash
 uv run --with pytest pytest tools

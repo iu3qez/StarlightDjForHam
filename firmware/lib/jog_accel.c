@@ -12,6 +12,10 @@ void jog_accel_init(jog_accel_t *a, const jog_accel_config_t *cfg)
     if (a->cfg.band_count > JOG_ACCEL_BANDS_MAX) {
         a->cfg.band_count = JOG_ACCEL_BANDS_MAX;
     }
+    if (a->cfg.touch_multiplier == 0u) {
+        a->cfg.touch_multiplier = 1u;
+    }
+    a->touched = false;
     jog_accel_reset(a);
 }
 
@@ -22,6 +26,16 @@ void jog_accel_reset(jog_accel_t *a)
     a->band = 0u;
     a->has_last = 0u;
     a->last_us = 0u;
+}
+
+void jog_accel_set_touch(jog_accel_t *a, bool touched)
+{
+    a->touched = touched;
+}
+
+static int32_t touch_factor(const jog_accel_t *a)
+{
+    return a->touched ? (int32_t)a->cfg.touch_multiplier : 1;
 }
 
 uint8_t jog_accel_multiplier(const jog_accel_t *a)
@@ -64,7 +78,7 @@ int32_t jog_accel_apply(jog_accel_t *a, jog_release_t r, uint32_t t_us)
         jog_accel_reset(a);
         a->last_us = t_us;
         a->has_last = 1u;
-        return r.counts;
+        return r.counts * touch_factor(a);
     }
     if (a->has_last != 0u) {
         uint32_t iv = t_us - a->last_us; /* wrap-safe (KTD14) */
@@ -82,7 +96,7 @@ int32_t jog_accel_apply(jog_accel_t *a, jog_release_t r, uint32_t t_us)
     }
     a->last_us = t_us;
     a->has_last = 1u;
-    return r.counts * (int32_t)jog_accel_multiplier(a);
+    return r.counts * (int32_t)jog_accel_multiplier(a) * touch_factor(a);
 }
 
 int32_t jog_accel_process(jog_accel_t *a, jog_filter_t *f, int8_t dir, uint32_t t_us)

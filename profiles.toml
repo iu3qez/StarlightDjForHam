@@ -29,6 +29,8 @@ rest_timeout_ms = 50       # KTD7 step 2: 50 ms with no count while moving -> re
 arming_count = 2           # KTD7 step 2: net count must reach 2 before emitting.
 per_tick_budget = 8        # KTD7 step 5: at most 8 messages per jog per 1 ms tick.
 pending_cap = 512          # KTD7 step 5: pending signed count capped at 512.
+touch_multiplier = 4       # A hand on the jog top multiplies the band multiplier: x1/x2/x4 becomes x4/x8/x16.
+                           # docs/plans/2026-12-07-1950-feat-touch-jog-speed-plan.md
 
 # Acceleration bands (KTD7 step 3). Interval is the smoothed time between
 # decoded counts, in microseconds. "rising_us" is the threshold when the

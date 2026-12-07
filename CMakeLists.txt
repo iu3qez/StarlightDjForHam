@@ -184,3 +184,40 @@ add_custom_command(TARGET starlight_probe POST_BUILD
     COMMAND ${CMAKE_SIZE} $<TARGET_FILE:starlight_probe>
     COMMENT "Writing the LED probe flash image"
 )
+
+# ---------------------------------------------------------------------------
+# Jog touch test build (firmware/touch/): the operating drivers with
+# touch_main.c instead of main.c, and without jog_exti.c, whose EXTI9_5 and
+# EXTI15_10 handlers it replaces, and without touch_sense.c, the operating
+# build's touch driver (PB9 on TIM4 there, on EXTI9 here). Reproduces the stock touch measurement on
+# PC14/PB9/PB14 and shows the result on the RGB base. Tooling for checking the
+# touch circuit, not an operating image. Writes starlight_touch.bin.
+# ---------------------------------------------------------------------------
+
+set(FW_TOUCH_SOURCES ${FW_SRC_SOURCES})
+list(REMOVE_ITEM FW_TOUCH_SOURCES ${FW_DIR}/src/main.c ${FW_DIR}/src/jog_exti.c
+    ${FW_DIR}/src/touch_sense.c)
+
+add_executable(starlight_touch
+    ${FW_TOUCH_SOURCES}
+    ${FW_DIR}/touch/touch_main.c
+    ${FW_LIB_SOURCES}
+    ${TINYUSB_SOURCES}
+    ${CMSIS_DEVICE_DIR}/Source/Templates/gcc/startup_stm32f401xc.s
+    ${CMSIS_DEVICE_DIR}/Source/Templates/system_stm32f4xx.c
+)
+set_target_properties(starlight_touch PROPERTIES SUFFIX ".elf")
+add_dependencies(starlight_touch generate_control_table)
+target_compile_definitions(starlight_touch PRIVATE STM32F401xC USE_FULL_LL_DRIVER)
+target_include_directories(starlight_touch PRIVATE ${STARLIGHT_INCLUDES} ${FW_DIR}/src)
+target_link_options(starlight_touch PRIVATE
+    -T${LINKER_SCRIPT}
+    -Wl,-Map=${CMAKE_BINARY_DIR}/starlight_touch.map
+    -Wl,--print-memory-usage
+)
+set_property(TARGET starlight_touch APPEND PROPERTY LINK_DEPENDS ${LINKER_SCRIPT})
+add_custom_command(TARGET starlight_touch POST_BUILD
+    COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:starlight_touch> ${CMAKE_BINARY_DIR}/starlight_touch.bin
+    COMMAND ${CMAKE_SIZE} $<TARGET_FILE:starlight_touch>
+    COMMENT "Writing the touch test flash image"
+)

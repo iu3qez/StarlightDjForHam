@@ -25,4 +25,8 @@ void led_pwm_init(void);
  * timer update, so a period is never cut short. */
 void led_pwm_set(uint16_t red, uint16_t green, uint16_t blue);
 
+/* Writes one zone only: 0 is LED0 (TIM1), 1 is LED1 (TIM3). Other values are
+ * ignored. */
+void led_pwm_set_zone(unsigned zone, uint16_t red, uint16_t green, uint16_t blue);
+
 #endif /* LED_PWM_H */

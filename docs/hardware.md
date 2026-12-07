@@ -80,12 +80,12 @@ interrupt and a 1.015 ms software tick used for debounce and LED animation.
 | PB6 | AF4, open drain, conditional | I2C1_SCL, codec control |
 | PB7 | AF4, open drain, conditional | I2C1_SDA, codec control |
 | PB8 | output, low then high | SPI1 chip select |
-| PB9 | input, no pull | jog A touch sense input |
+| PB9 | input, no pull | jog A touch sense input (operating build: AF2 TIM4_CH4 input capture) |
 | PB10 | EXTI10 | jog B phase |
 | PB11 | **never configured** | **free** |
 | PB12 | AF5 | I2S2_WS, codec |
 | PB13 | AF5 | I2S2_CK, codec |
-| PB14 | input, no pull | jog B touch sense input |
+| PB14 | input, no pull | jog B touch sense input (EXTI14) |
 | PB15 | AF5 | I2S2_SD, codec |
 | PC0 | input, pull-up | button, active low, left headphone cue (image bit 17) |
 | PC1 | input, pull-up | button, active low, left hot cue (image bit 16) |
@@ -199,13 +199,138 @@ No touch IC. The electrodes are bare PCB pads silkscreened `JOG_TOUCH_DA` and
 
 PC14 is driven as a plain output and PB9 and PB14 are counted inputs, one per
 wheel, each on an EXTI line feeding a 16 bit counter. The firmware compares
-those counts against a threshold to decide "hand on the wheel". What the counts
-physically represent, most likely oscillator periods loaded by finger
-capacitance, has not been read out.
+those counts against a threshold to decide "hand on the wheel".
+
+### Stock firmware measurement cycle
+
+Read from `~/starlight/flash_lo.bin` with capstone and confirmed with the Ghidra
+decompiler (2026-12-07). Addresses are in the stock image. `ctx` = `0x20003F2C`.
+
+1. `0x080038DC` configures EXTI lines 9 (PB9, jog A) and 14 (PB14, jog B) as
+   interrupt, **rising edge only** (`EXTI_InitTypeDef.Trigger = 0x08`).
+2. `0x08003908` opens a window: PC14 high (`GPIOC->BSRR` set), the TIM2 IRQ
+   counter at byte `ctx+0x74` cleared, `ctx+0x158` bit 18 set.
+3. `EXTI9_5_IRQHandler` (`0x080031C0`) and `EXTI15_10_IRQHandler` (`0x08002FA4`)
+   increment the u16 at `ctx+0x11E` (A) or `ctx+0x128` (B) per rising edge. No
+   timestamp, no level check.
+4. `TIM2_IRQHandler` (`0x0800474C`, period 507.4 us) increments `ctx+0x74`. When
+   bit 18 is set and the count reaches 10, it drives PC14 low, clears bit 18 and
+   sends signal `0x08` to the main loop thread. Window length **5.074 ms**.
+5. The main loop (`0x080008C2`) calls `0x080041E8`, which evaluates both wheels,
+   zeroes both counters and tail-calls `0x08003908` to open the next window.
+
+`0x080041E8` keeps one 10 byte block per wheel at `ctx+0x11C + 10*j`:
+
+| Offset in block | Type | Meaning |
+|---|---|---|
+| +0 | u16 | `prev`: last count, or running maximum while stable |
+| +2 | u16 | `cnt`: rising edges in the window just closed |
+| +4 | u16 | `base`: untouched baseline |
+| +6 | s16 | `delta`: `base - cnt`, or 1 when `cnt > base` |
+| +8 | u8 | touch flag (the `param+0xB0` / `+0xBA` byte that `FUN_08003e9c` reads) |
+| +9 | u8 | stable-window counter |
+
+Per window:
+
+- If `|cnt - prev| < 32` and `cnt > 512`, the window is "stable": `prev` takes
+  the larger of the two, the stable counter increments, `delta` is forced to 0.
+  After more than 50 stable windows (about 0.26 s) `base = prev` and the
+  counter restarts. Otherwise the stable counter is cleared and `prev = cnt`.
+- Threshold: `base / 4` when `ctx+0x158` bit 8 is set, else `2 * base / 5`.
+- `delta > threshold` sets the flag. `delta == 0` clears it. Any value in
+  between keeps the previous state, which gives hysteresis.
+
+A touch therefore reads as the edge count falling by more than 40 percent (or
+25 percent) below a baseline that tracks slow drift. The 512 floor means a
+touched count is expected to stay below 512 per window, otherwise a steady
+touch would be taken as stable and clear the flag.
+
+Not read: what sets `ctx+0x158` bit 8 (it is cleared at `0x0800161E`).
+
+### Measured counts (verified 2026-12-07, this console)
+
+The touch test build (`firmware/touch/`, same cycle as above, 100 us gap with
+PC14 low between windows) reported the rising edges per 5.074 ms window over
+MIDI. Logs: `~/starlight/touch.log` and `touch2.log`, about 290 reports per
+wheel each.
+
+| Wheel | Untouched | Hand on top (counts below 800) | Hand, count / baseline |
+|---|---|---|---|
+| Jog A (PB9) | 801-998 | 417-796 | 0.40-0.85, run 2 spread over 0.50-0.80 |
+| Jog B (PB14) | 822-1105 | 478-798 | 0.40-0.85, mostly 0.45-0.60 |
+
+Untouched windows sit at 0.95-1.00 x baseline in about 98 percent of reports;
+the few at 0.85-0.90 are at approach or release. An edge source runs on both
+inputs with PC14 high, at about 165-220 kHz untouched, and a hand roughly
+halves it. Jog A drops less than jog B for the same contact, more so in the
+middle of the jog top. The owner has a label stuck on that jog and takes it to
+be the cause (observation 2026-12-07, not tested by removing the label).
+
+The stock rule does not fit these numbers. Touched counts straddle its fixed
+512 floor, so a held touch above 512 read as stable and cleared the flag (jog
+A, run 1: 59 of 115 touched windows). Its 40 percent drop also misses light
+contact at 0.60-0.85 x baseline. `firmware/lib/touch.c` therefore uses two
+levels: set below 0.8 x base, clear above 0.9 x base. The stable floor is the
+set level while untouched and the release level while touched. Whether the
+stock firmware drops touches the same way on this console has not been tested.
+
+With the two-level rule (`~/starlight/touch3.log`): every window below 0.8 x
+base set the flag (jog A 113, jog B 39), every window in 0.8-0.9 held it, no
+window above 0.9 set it, and untouched windows stayed at or above 0.91 x base.
+No held touch dropped out.
+
+**Inferred, not measured:** the edge source is an oscillator per pad, powered
+or enabled by PC14, whose frequency falls with finger capacitance. The parts
+have not been identified on the PCB and the waveform has not been scoped.
 
 Because PC14 is OSC32_IN and is used as a GPIO, **no 32.768 kHz crystal is
 fitted**. That makes PC15, which is OSC32_OUT, very likely unconnected on the
 PCB as well. Confirm with the board open before committing it to anything.
+
+### Operating build: touch-selected jog speed
+
+The operating image measures both pads all the time with the cycle above
+(`firmware/lib/touch_cycle.c`: 5.074 ms window, 100 us gap, run from the main
+loop) and the two-level rule of `firmware/lib/touch.c`. A touched jog
+multiplies its acceleration band multiplier by `global.jog.touch_multiplier`
+in `profiles.toml` (4: x1/x2/x4 becomes x4/x8/x16). A pad with no edge in a
+window counts as untouched, because `touch_update()` reads a count of 0 as a
+hand once a baseline exists. Plan:
+`docs/plans/2026-12-07-1950-feat-touch-jog-speed-plan.md`.
+
+The two pads are counted by different routes (`firmware/src/touch_sense.c`):
+
+| Pad | Pin | Count route | NVIC priority |
+|---|---|---|---|
+| Jog A | PB9 | TIM4_CH4 input capture (AF2), input prescaler /8, 8 edges per capture | 1, TIM4 vector |
+| Jog B | PB14 | EXTI14, rising edge, in the shared EXTI15_10 handler of `jog_exti.c` | 0, with the jog phases |
+
+Why, verified from documents (DS9716 alternate function table, RM0368 rev 6),
+not on the console:
+
+- PB9 alternate functions: AF2 TIM4_CH4, AF3 TIM11_CH1, AF4 I2C1_SDA, AF5
+  SPI2_NSS/I2S2_WS, AF12 SDIO_D5. No timer can be clocked from it: TIM4
+  `SMCR.TS` selects only ITR0-3, TI1F_ED, TI1FP1, TI2FP2 or ETRF, TIM4_ETR is
+  PE0 (not on LQFP64), TIM10/TIM11 have no `SMCR` (RM0368 table 61), and DMA1
+  has no TIM4_CH4 request (table 28). Input capture with a prescaler is the
+  remaining route: one interrupt per 8 edges, on a vector below the jog
+  phases.
+- PB14 alternate functions: AF1 TIM1_CH2N (a complementary output), AF5
+  SPI2_MISO, AF6 I2S2ext_SD. The F401 has no TIM12. EXTI14 shares the
+  EXTI15_10 vector with the jog phase lines 10 and 11, and NVIC priority is
+  per vector, so jog B touch counting runs at priority 0 as on the stock
+  firmware.
+
+TIM4 runs from the 42 MHz APB1 timer clock with no input filter. Clearing
+`CC4E` at each window open resets the /8 prescaler (RM0368, `IC1PSC` note), so
+each jog A count is a multiple of 8, rounded down by up to 7 edges. A capture
+that arrives while the previous one is still pending sets `CC4OF`, and the
+interrupt then adds 16 instead of 8; two missed in a row are lost.
+
+**Unconfirmed:** jog A counts through TIM4 have not been compared on the
+console with the touch test build, which counts both pads on EXTI. The CPU
+load of EXTI14 at 165-220 kHz is a cycle estimate (about 10 percent), not
+measured.
 
 ## Buttons
 

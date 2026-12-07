@@ -75,12 +75,21 @@ void led_pwm_init(void)
     }
 }
 
+void led_pwm_set_zone(unsigned zone, uint16_t red, uint16_t green, uint16_t blue)
+{
+    if (zone == 0u) {
+        TIM1->CCR1 = green;
+        TIM1->CCR2 = red;
+        TIM1->CCR3 = blue;
+    } else if (zone == 1u) {
+        TIM3->CCR2 = green;
+        TIM3->CCR3 = red;
+        TIM3->CCR4 = blue;
+    }
+}
+
 void led_pwm_set(uint16_t red, uint16_t green, uint16_t blue)
 {
-    TIM1->CCR1 = green;
-    TIM1->CCR2 = red;
-    TIM1->CCR3 = blue;
-    TIM3->CCR2 = green;
-    TIM3->CCR3 = red;
-    TIM3->CCR4 = blue;
+    led_pwm_set_zone(0u, red, green, blue);
+    led_pwm_set_zone(1u, red, green, blue);
 }

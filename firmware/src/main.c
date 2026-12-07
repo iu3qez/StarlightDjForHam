@@ -4,6 +4,12 @@
  * firmware/lib/light_boot.c, which hold every decision. The queue drain runs
  * in usb_poll().
  *
+ * Jog touch: a hand on a jog top makes that jog tune faster. The touch
+ * windows run on every pass, also outside normal operation, so the touch
+ * baseline is learnt by the time MIDI starts: touch_cycle says when a window
+ * opens or closes, touch_sense drives PC14 and counts the edges, touch.c
+ * decides, app_set_jog_touch() passes the result to the jog's acceleration.
+ *
  * Night light: the RGB base shows the stored setting (or dim white when none
  * is stored) while the host has the device mounted and the bus awake, and is
  * dark otherwise. A button held at plug-in enters boot mode, where app stays
@@ -25,6 +31,9 @@
 #include "light_boot.h"
 #include "light_store.h"
 #include "stm32f4xx.h"
+#include "touch.h"
+#include "touch_cycle.h"
+#include "touch_sense.h"
 #include "usb.h"
 
 /* Interrupt priorities, KTD14, highest first: jog EXTI, DMA2 stream 0 and the
@@ -34,6 +43,10 @@
  * priority bits are preemption bits. */
 _Static_assert(JOG_EXTI_IRQ_PRIORITY < ADC_IRQ_PRIORITY, "jog EXTI above DMA2/ADC (KTD14)");
 _Static_assert(ADC_IRQ_PRIORITY < USB_OTG_FS_IRQ_PRIORITY, "DMA2/ADC above OTG_FS (KTD14)");
+/* TIM4 counts jog A touch edges: below the jog phases, above OTG_FS, so USB
+ * handling cannot delay it past a missed capture. */
+_Static_assert(JOG_EXTI_IRQ_PRIORITY < TOUCH_SENSE_TIM_IRQ_PRIORITY, "jog EXTI above touch TIM4");
+_Static_assert(TOUCH_SENSE_TIM_IRQ_PRIORITY < USB_OTG_FS_IRQ_PRIORITY, "touch TIM4 above OTG_FS");
 _Static_assert(USB_OTG_FS_IRQ_PRIORITY < (1u << __NVIC_PRIO_BITS) - 1u,
                "OTG_FS above SysTick (KTD14)");
 
@@ -45,6 +58,34 @@ _Static_assert(JOG_EXTI_WHEEL_A == MIDI_QUEUE_JOG_A && JOG_EXTI_WHEEL_B == MIDI_
 static app_t app;
 static light_boot_t light;
 static light_store_t store;
+static touch_wheel_t touch[JOG_EXTI_WHEEL_COUNT];
+static touch_cycle_t touch_window;
+
+/* One touch window step when due: on close, the counts go through the touch
+ * rule and the result to the jogs. A pad with no edge in a window (drive or
+ * oscillator not running) counts as untouched: touch_update() reads a count
+ * of 0 as a hand once a baseline exists. */
+static void touch_poll(void)
+{
+    switch (touch_cycle_poll(&touch_window, clock_micros())) {
+    case TOUCH_CYCLE_OPEN:
+        touch_sense_open();
+        break;
+    case TOUCH_CYCLE_CLOSE: {
+        uint16_t count[JOG_EXTI_WHEEL_COUNT];
+        touch_sense_close(count);
+        for (unsigned w = 0; w < JOG_EXTI_WHEEL_COUNT; w++) {
+            const bool touched = touch_update(&touch[w], count[w]);
+            const bool pad_silent = count[w] == 0u;
+            app_set_jog_touch(&app, w, touched && !pad_silent);
+        }
+        break;
+    }
+    case TOUCH_CYCLE_NONE:
+    default:
+        break;
+    }
+}
 
 /* MODER 01 (output), push-pull, low speed, no pull, driven low. BSRR first,
  * so the pin is low from the moment it becomes an output. */
@@ -116,6 +157,14 @@ int main(void)
     jog_exti_init();
     buttons_init();
 
+    /* 6. Jog touch: PC14 drive, TIM4 for jog A, EXTI14 for jog B (after
+     *    jog_exti_init(), which enables the shared EXTI15_10 vector). */
+    for (unsigned w = 0; w < JOG_EXTI_WHEEL_COUNT; w++) {
+        touch_init(&touch[w]);
+    }
+    touch_sense_init();
+    touch_cycle_init(&touch_window, clock_micros());
+
     uint32_t adc_seen = 0u;
     uint16_t adc_block[ADC_RANK_COUNT];
     light_rgb_t shown = {0u, 0u, 0u};
@@ -124,6 +173,8 @@ int main(void)
         /* tud_task, discard of incoming MIDI and queue drain, every pass
          * (KTD14). The mount and suspend callbacks run inside it. */
         usb_poll();
+
+        touch_poll();
 
         /* Mount gate for the pot filter and debounce, following the queue
          * gate set by the USB callbacks (KTD13). Outside normal operation app

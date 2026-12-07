@@ -8,13 +8,21 @@
  *
  * A start release (jog_release_t.start, from Arming) clears the interval
  * history and selects band 0, so a new movement and a reversal both begin at
- * x1 (KTD7 step 4). The start release itself is emitted at x1.
+ * x1 (KTD7 step 4). The start release itself is emitted at x1 before the
+ * touch factor.
+ *
+ * Touch: while the jog top is touched (jog_accel_set_touch()), every release,
+ * start releases included, is multiplied by touch_multiplier on top of the
+ * band multiplier, so x1/x2/x4 becomes x4/x8/x16 with a factor of 4. Touch
+ * does not take part in band selection, and a reset keeps it: it is the state
+ * of the hand, not of the movement.
  *
  * Single context: main loop only (KTD14).
  */
 #ifndef JOG_ACCEL_H
 #define JOG_ACCEL_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "jog_filter.h"
@@ -39,6 +47,7 @@ typedef struct {
     const jog_accel_band_t *bands;
     uint8_t band_count;       /* 1..JOG_ACCEL_BANDS_MAX */
     uint8_t smoothing_counts; /* 1..JOG_ACCEL_SMOOTHING_MAX, 4 in profiles.toml */
+    uint8_t touch_multiplier; /* factor while touched; 0 is read as 1 */
 } jog_accel_config_t;
 
 typedef struct {
@@ -49,15 +58,20 @@ typedef struct {
     uint8_t band;
     uint8_t has_last;    /* last_us is valid */
     uint32_t last_us;
+    bool touched;
 } jog_accel_t;
 
 void jog_accel_init(jog_accel_t *a, const jog_accel_config_t *cfg);
 
-/* Clears the interval history and returns to band 0. */
+/* Clears the interval history and returns to band 0. Keeps the touch state. */
 void jog_accel_reset(jog_accel_t *a);
 
+/* Touch state of the jog top, applied from the next release. */
+void jog_accel_set_touch(jog_accel_t *a, bool touched);
+
 /* Turns one release from jog_filter into a signed message count:
- * counts x the multiplier of the band selected after this interval. */
+ * counts x the multiplier of the band selected after this interval, x the
+ * touch multiplier while touched. */
 int32_t jog_accel_apply(jog_accel_t *a, jog_release_t r, uint32_t t_us);
 
 /* Current multiplier, for tests and diagnostics. */
