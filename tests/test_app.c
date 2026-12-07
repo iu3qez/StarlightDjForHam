@@ -332,6 +332,54 @@ static void test_gate_restarts_jog_filter(void)
     TEST_ASSERT_EQUAL_INT32(0, jog_accel_process(a, f, +1, 3000u));
 }
 
+/* The night light pots come from the control table and carry no MIDI row. */
+static void test_light_config_from_control_table(void)
+{
+    light_boot_config_t lcfg;
+    app_light_config(&lcfg);
+    TEST_ASSERT_TRUE(lcfg.hue_rank < POT_FILTER_RANK_COUNT);
+    TEST_ASSERT_TRUE(lcfg.level_rank < POT_FILTER_RANK_COUNT);
+    TEST_ASSERT_NOT_EQUAL(lcfg.hue_rank, lcfg.level_rank);
+    TEST_ASSERT_EQUAL_UINT8(APP_UNASSIGNED, app.pot_cc[lcfg.hue_rank]);
+    TEST_ASSERT_EQUAL_UINT8(APP_UNASSIGNED, app.pot_cc[lcfg.level_rank]);
+    TEST_ASSERT_EQUAL_UINT8(app.buttons.cfg.debounce_polls, lcfg.polls);
+    TEST_ASSERT_EQUAL_UINT16(app.pots.cfg.hysteresis, lcfg.hysteresis);
+}
+
+/* Boot mode as main.c runs it: the host has mounted the device, so the queue
+ * is open, but app stays inactive. A button held through boot mode and the
+ * switch to normal operation, pots and both jogs moved during boot mode, then
+ * the button released: nothing is sent. */
+static void test_boot_mode_sends_nothing(void)
+{
+    const unsigned rank = first_assigned_rank();
+    const unsigned bit = first_assigned_bit();
+    uint16_t block[POT_FILTER_RANK_COUNT];
+    memcpy(block, block_mid, sizeof block);
+    midi_queue_set_active(&q, true);
+
+    for (unsigned t = 0; t < 60u; t++) {
+        app_inputs_t in = idle_inputs();
+        block[rank] = (uint16_t)(1000u + 1000u * t);
+        in.adc_block = block;
+        in.button_image = 1u << bit;
+        in.jog_messages[MIDI_QUEUE_JOG_A] = 1;
+        in.jog_messages[MIDI_QUEUE_JOG_B] = -1;
+        TEST_ASSERT_EQUAL_UINT32(0, step(&in));
+    }
+
+    app_set_active(&app, true);
+    for (unsigned t = 0; t < 60u; t++) {
+        app_inputs_t in = idle_inputs();
+        in.adc_block = block;
+        in.button_image = (t < 30u) ? (1u << bit) : 0u;
+        TEST_ASSERT_EQUAL_UINT32(0, step(&in));
+    }
+    TEST_ASSERT_EQUAL_UINT32(0, cap.n);
+    TEST_ASSERT_EQUAL_INT32(0, midi_queue_jog_pending(&q, MIDI_QUEUE_JOG_A));
+    TEST_ASSERT_EQUAL_INT32(0, midi_queue_jog_pending(&q, MIDI_QUEUE_JOG_B));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -345,5 +393,7 @@ int main(void)
     RUN_TEST(test_inactive_inputs_silent);
     RUN_TEST(test_jog_invert);
     RUN_TEST(test_gate_restarts_jog_filter);
+    RUN_TEST(test_light_config_from_control_table);
+    RUN_TEST(test_boot_mode_sends_nothing);
     return UNITY_END();
 }

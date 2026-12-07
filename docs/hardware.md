@@ -265,6 +265,12 @@ static, blink at 1 Hz, strobe, a 87 step breathing curve at 5.2 s per cycle,
 breathing with colour rotation, and stepped colour rotation. Crossfades run 50
 linear steps of 11 ticks, about 0.56 s.
 
+The custom firmware drives both zones from the same 12-bit duty, at about
+10.25 kHz, with the pins at the lowest output speed and no pull
+(`firmware/src/led_pwm.c`). That a zone lights when its pin is high is
+inferred, not measured: driving the pins low as plain outputs gives a dark
+base.
+
 ## Audio codec
 
 An I2S codec occupies PA15, PB2, PB6, PB7, PB12, PB13, PB15, PC6, PC10 and

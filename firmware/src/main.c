@@ -1,16 +1,29 @@
 /* Firmware entry point (U3, U11). Init order and main loop per KTD13, KTD14.
  *
- * main.c reads the hardware and passes plain values to firmware/lib/app.c,
- * which holds every decision. The queue drain runs in usb_poll().
+ * main.c reads the hardware and passes plain values to firmware/lib/app.c and
+ * firmware/lib/light_boot.c, which hold every decision. The queue drain runs
+ * in usb_poll().
+ *
+ * Night light: the RGB base shows the stored setting (or dim white when none
+ * is stored) while the host has the device mounted and the bus awake, and is
+ * dark otherwise. A button held at plug-in enters boot mode, where app stays
+ * inactive so no MIDI is sent, two pots set hue and level, and the same button
+ * pressed again stores the setting and continues as a normal MIDI controller.
  */
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include "adc.h"
 #include "app.h"
 #include "buttons.h"
 #include "clock.h"
+#include "flash_store.h"
 #include "jog_exti.h"
+#include "led_pwm.h"
+#include "light.h"
+#include "light_boot.h"
+#include "light_store.h"
 #include "stm32f4xx.h"
 #include "usb.h"
 
@@ -30,6 +43,8 @@ _Static_assert(JOG_EXTI_WHEEL_A == MIDI_QUEUE_JOG_A && JOG_EXTI_WHEEL_B == MIDI_
                "jog indices agree between jog_exti and midi_queue");
 
 static app_t app;
+static light_boot_t light;
+static light_store_t store;
 
 /* MODER 01 (output), push-pull, low speed, no pull, driven low. BSRR first,
  * so the pin is low from the moment it becomes an output. */
@@ -42,10 +57,10 @@ static void pin_output_low(GPIO_TypeDef *port, unsigned pin)
     port->MODER = (port->MODER & ~(3u << (2u * pin))) | (1u << (2u * pin));
 }
 
-/* KTD13 idle pin states: TIM1 and TIM3 are not started, so the LED pins
- * (LED0 PA8-PA10, LED1 PC7-PC9) are plain outputs driven low and the RGB base
- * stays dark. The codec control line PB2 is driven low as on the stock
- * firmware (docs/hardware.md, pin map). */
+/* Idle pin states: the LED pins (LED0 PA8-PA10, LED1 PC7-PC9) are plain
+ * outputs driven low, so the RGB base is dark until led_pwm_init() hands them
+ * to TIM1 and TIM3, and stays dark if the clock fails. The codec control line
+ * PB2 is driven low as on the stock firmware (docs/hardware.md, pin map). */
 static void idle_pins_init(void)
 {
     RCC->AHB1ENR |= RCC_AHB1ENR_GPIOAEN | RCC_AHB1ENR_GPIOBEN | RCC_AHB1ENR_GPIOCEN;
@@ -79,13 +94,23 @@ int main(void)
         }
     }
 
-    /* 3. USB MIDI device (U4). The queue starts inactive and opens at mount. */
+    /* 3. RGB base PWM at duty 0, then the stored night light setting, or dim
+     *    white when none is stored, and boot mode starting its entry window. */
+    led_pwm_init();
+    flash_store_init(&store);
+    light_setting_t setting = {LIGHT_DEFAULT_HUE, LIGHT_DEFAULT_LEVEL};
+    (void)light_store_load(&store, &setting);
+    light_boot_config_t light_cfg;
+    app_light_config(&light_cfg);
+    light_boot_init(&light, setting, &light_cfg);
+
+    /* 4. USB MIDI device (U4). The queue starts inactive and opens at mount. */
     midi_queue_config_t queue_cfg;
     app_queue_config(&queue_cfg);
     (void)usb_init(&queue_cfg);
     (void)app_init(&app, usb_midi_queue());
 
-    /* 4. Inputs: ADC1 + DMA2 (U6), jog EXTI (U5), SPI1 expander and GPIO (U7).
+    /* 5. Inputs: ADC1 + DMA2 (U6), jog EXTI (U5), SPI1 expander and GPIO (U7).
      *    Each sets its NVIC priority, checked above. */
     adc_init();
     jog_exti_init();
@@ -93,6 +118,7 @@ int main(void)
 
     uint32_t adc_seen = 0u;
     uint16_t adc_block[ADC_RANK_COUNT];
+    light_rgb_t shown = {0u, 0u, 0u};
 
     for (;;) {
         /* tud_task, discard of incoming MIDI and queue drain, every pass
@@ -100,8 +126,12 @@ int main(void)
         usb_poll();
 
         /* Mount gate for the pot filter and debounce, following the queue
-         * gate set by the USB callbacks (KTD13). */
-        app_set_active(&app, usb_active());
+         * gate set by the USB callbacks (KTD13). Outside normal operation app
+         * stays inactive: debounce still tracks the buttons, so a button held
+         * from boot mode is silent until released. */
+        const bool usb_on = usb_active();
+        const bool normal = light_boot_state(&light) == LIGHT_BOOT_NORMAL;
+        app_set_active(&app, usb_on && normal);
 
         if (clock_tick_take()) {
             app_inputs_t in = {0};
@@ -120,8 +150,27 @@ int main(void)
 
             in.button_image = buttons_poll();
 
-            /* midi_queue_tick (per-jog budget), then notes, CCs and jog steps. */
+            const bool store_now = light_boot_tick(&light, in.button_image, in.adc_block);
+
+            /* midi_queue_tick (per-jog budget), then notes, CCs and jog steps.
+             * Outside normal operation app is inactive and sends nothing:
+             * pots and jogs are dropped, buttons only tracked. */
             app_tick(&app, &in);
+
+            /* Leaving boot mode: store once. A failed store keeps the new
+             * light until unplug; the previous record still loads next time. */
+            if (store_now) {
+                (void)light_store_append(&store, light_boot_setting(&light));
+            }
+        }
+
+        /* Light on while mounted and awake (the USB suspend current limit is
+         * 2.5 mA), written only on change. */
+        const light_rgb_t want = usb_on ? light_rgb(light_boot_setting(&light))
+                                        : (light_rgb_t){0u, 0u, 0u};
+        if (want.red != shown.red || want.green != shown.green || want.blue != shown.blue) {
+            led_pwm_set(want.red, want.green, want.blue);
+            shown = want;
         }
     }
 }

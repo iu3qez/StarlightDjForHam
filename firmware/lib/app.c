@@ -12,6 +12,12 @@ _Static_assert(STARLIGHT_JOG_SMOOTHING_COUNTS <= JOG_ACCEL_SMOOTHING_MAX,
                "profiles.toml smoothing window larger than jog_accel holds");
 _Static_assert(STARLIGHT_MIDI_CHANNEL >= 1 && STARLIGHT_MIDI_CHANNEL <= 16,
                "MIDI channel out of range");
+_Static_assert(STARLIGHT_LIGHT_HUE_RANK >= 1 && STARLIGHT_LIGHT_HUE_RANK <= POT_FILTER_RANK_COUNT,
+               "light hue rank out of range");
+_Static_assert(STARLIGHT_LIGHT_LEVEL_RANK >= 1 &&
+                   STARLIGHT_LIGHT_LEVEL_RANK <= POT_FILTER_RANK_COUNT,
+               "light level rank out of range");
+_Static_assert(STARLIGHT_BUTTON_DEBOUNCE_MS <= 255, "debounce polls do not fit light_boot");
 
 void app_queue_config(midi_queue_config_t *out)
 {
@@ -28,6 +34,16 @@ void app_queue_config(midi_queue_config_t *out)
     out->pending_cap = STARLIGHT_JOG_PENDING_CAP;
     out->per_tick_budget = STARLIGHT_JOG_PER_TICK_BUDGET;
     out->stall_limit_ticks = MIDI_QUEUE_STALL_LIMIT_TICKS_DEFAULT;
+}
+
+void app_light_config(light_boot_config_t *out)
+{
+    memset(out, 0, sizeof *out);
+    out->hue_rank = STARLIGHT_LIGHT_HUE_RANK - 1;
+    out->level_rank = STARLIGHT_LIGHT_LEVEL_RANK - 1;
+    out->polls = STARLIGHT_BUTTON_DEBOUNCE_MS;
+    out->hysteresis = STARLIGHT_POT_HYSTERESIS_COUNTS;
+    out->rail_clamp_x10 = STARLIGHT_POT_RAIL_CLAMP_PERCENT_X10;
 }
 
 bool app_init(app_t *app, midi_queue_t *queue)
@@ -177,7 +193,11 @@ void app_tick(app_t *app, const app_inputs_t *in)
         }
     }
 
-    /* Jogs. midi_queue ignores them while inactive. */
+    /* Jogs. Dropped while inactive: the queue can be open (host mounted)
+     * while the app is not, as in night light boot mode. */
+    if (!app->active) {
+        return;
+    }
     for (unsigned w = 0; w < APP_JOG_COUNT; w++) {
         const int32_t m = in->jog_messages[w];
         if (m != 0) {

@@ -19,9 +19,12 @@ Two boundaries in it are load-bearing and get violated by accident:
 
 Firmware and host tooling for step 1 (clean MIDI, one flat layout) exist. `firmware/lib/`
 holds the hardware-independent modules (quadrature decode, jog rest rule and
-acceleration, pot filter, debounce, MIDI queue, boot decision, `app.c`); `firmware/src/`
-holds the STM32F401 drivers (boot, clock, USB descriptors, ADC, EXTI jog, SPI1/GPIO
-buttons) and `main.c`. `profiles.toml` is the single layout description; `tools/profiles/generate.py`
+acceleration, pot filter, debounce, MIDI queue, boot decision, `app.c`, and the night
+light: `light.c` colour maths, `light_store.c` setting record log, `light_boot.c` boot
+mode); `firmware/src/` holds the STM32F401 drivers (boot, clock, USB descriptors, ADC,
+EXTI jog, SPI1/GPIO buttons, `led_pwm.c` TIM1/TIM3 base lighting, `flash_store.c`
+sector 3 erase and program) and `main.c`. The night light plan is
+`docs/plans/2026-12-07-0013-feat-rgb-night-light-plan.md`. `profiles.toml` is the single layout description; `tools/profiles/generate.py`
 turns it into the firmware control table, the coverage report and the JSON other tools
 consume; `tools/profiles/thetis_m2c.py` and `tools/deskhpsdr_inject.py` produce the host
 mapping files. See `docs/host-setup.md` for how to load those into deskHPSDR and Thetis,
@@ -71,7 +74,7 @@ The flash image is `build/starlight.bin`. The firmware has no DFU code: Bass/Fil
 plug reaches the ROM bootloader through BOOT0 in hardware (verified 2026-12-06), so every
 image is recoverable.
 
-Host tests (firmware logic, Unity, 9 suites):
+Host tests (firmware logic, Unity, 12 suites):
 
 ```bash
 cmake -S . -B build-host -DSTARLIGHT_HOST_TESTS=ON -G Ninja
@@ -79,7 +82,7 @@ cmake --build build-host
 ctest --test-dir build-host
 ```
 
-Tool tests (generator, Thetis writer, deskHPSDR injector, 60 tests):
+Tool tests (generator, Thetis writer, deskHPSDR injector, 70 tests):
 
 ```bash
 uv run --with pytest pytest tools
@@ -164,13 +167,24 @@ Bass/Filter + plug drives BOOT0 (pin 60) in hardware, so recovery does not depen
 what is in flash. Verified 2026-12-06 with a firmware that has no DFU code; the pin 60
 voltage is not measured. See `docs/hardware.md`, "How Bass/Filter at plug-in reaches DFU".
 
+Flash sector 3 (`0x0800C000-0x0800FFFF`) holds the night light setting, an append-only
+record log the firmware writes when boot mode is left. The linker caps the image at 48 KB
+(`0x08000000-0x0800BFFF`) so it never reaches the sector. `dfu-util -D` erases only the
+sectors the image covers, so a custom reflash keeps the setting; writing the 128 KB stock
+backup erases it. Inferred: read in dfu-util `src/dfuse.c`, `dfuse_dnload_element()`, not
+tested on this console.
+
 Custom firmware sequence, console in DFU:
 
 ```bash
-dfu-util -a 0 -s 0x08000000:0x20000 -U readback_pre_<date>.bin   # backup, cmp vs expected
+dfu-util -a 0 -s 0x08000000:0x20000 -U readback_pre_<date>.bin   # backup
+cmp -n 49152 readback_pre_<date>.bin <expected>.bin               # 0x08000000-0x0800BFFF only
 dfu-util -a 0 -s 0x08000000 -D build/starlight.bin               # no :leave, stays in DFU
 dfu-util -a 0 -s 0x08000000:<image size> -U readback_<date>.bin  # cmp vs build/starlight.bin
 ```
+
+The pre-flash compare stops at `0x0800BFFF` because sector 3 differs from any image once
+a setting is stored.
 
 After replug the custom firmware enumerates as `1209:0001`, `StarlightDjForHam`:
 `ioreg -p IOUSB -w0 -l | grep StarlightDjForHam`.
